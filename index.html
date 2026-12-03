@@ -984,7 +984,7 @@ td{font-size:12.5px}
       <button class="btn-ghost" id="ordCaBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg> 客户分析</button>
       <button class="btn-ghost" id="ordSupBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg> 供应商分析</button>
       <button class="btn-ghost" id="rcBtn" type="button" title="按服务项/客户/月度分析收入成本毛利"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg> 收入成本</button>
-      <button class="btn-ghost" id="ordStatsBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg> 业务员分析</button><button class="btn-ghost" id="laneBtn" type="button" title="起运区 → 目的区 车次/售价/成本/毛利/供应商，包车候选">🗺 线路分析</button><button class="btn-ghost" id="quoteBtn" type="button" style="display:none" title="按 IMG 成单号：对客报价与供应商报价放在一起，按业务员、客户、供应商、线路、时间查看">📑 报价管理</button><button class="btn-ghost" id="benchBtn" type="button" title="按服务项汇总历史成本（应付成本明细）：近6个月/全部的笔数、中位、区间与主要供应商——询价时参考">📚 报价基准库</button><button class="btn-ghost" id="ordBulkBtn" type="button" style="display:none" title="对当前筛选结果批量操作（改负责人）">🧰 批量操作</button><button class="btn-ghost" id="hoBtn" type="button" style="display:none" title="把某位同事名下的在途订单/询价/未回执加急批量转给另一位（财务执行，留痕）">🔁 一键交接</button><button class="btn-ghost" id="ordInqSaBtn" type="button" style="display:none"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg> 业务员分析</button>
+      <button class="btn-ghost" id="ordStatsBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg> 业务员分析</button><button class="btn-ghost" id="laneBtn" type="button" title="起运区 → 目的区 车次/售价/成本/毛利/供应商，包车候选">🗺 线路分析</button><button class="btn-ghost" id="quoteBtn" type="button" style="display:none" title="按 IMG 成单号：对客报价与供应商报价放在一起，按业务员、客户、供应商、线路、时间查看">📑 报价管理</button><button class="btn-ghost" id="benchBtn" type="button" title="按服务项汇总历史成本（应付成本明细）：近6个月/全部的笔数、中位、区间与主要供应商——询价时参考">📚 报价基准库</button><button class="btn-ghost" id="ordBulkBtn" type="button" style="display:none" title="对当前筛选结果批量操作（改负责人）">🧰 批量操作</button><button class="btn-ghost" id="hoBtn" type="button" style="display:none" title="把某位同事名下的在途订单/询价/未回执加急批量转给另一位（财务执行，留痕）">🔁 一键交接</button><button class="btn-ghost" id="nosFreeBtn" type="button" style="display:none" title="同事新建订单提示成单号已被占用、但到处搜不到这张单时，由财务释放这个号（有订单的号不会被释放，留痕）">🔓 释放空占号</button><button class="btn-ghost" id="ordInqSaBtn" type="button" style="display:none"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg> 业务员分析</button>
       <button class="btn-ghost" id="ordExportBtn" type="button">导出 Excel</button>
       <button class="btn-add" id="ordAddBtn" type="button">＋ 新建订单</button>
     </div>
@@ -1084,7 +1084,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.1</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.3</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1888,7 +1888,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=44.1;
+const APP_VERSION=44.3;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -2323,7 +2323,7 @@ const PROXY_KEY='img-auth-proxy-on';
 let _proxyOn=false;
 
 const FB_SALT='img-europe-2026-fallback';
-const ACCT_HASH={'Emma':'867ebedfa81afd5fd4d7754d486d35d207eaa861654c9a110cff28cde0338a24','Steven':'005ad6acd11542fa2d73eb82386158c5d758bd9d11aacf4240da78fdbb1667f1','Minglu':'28bd4d5c53c75dafd28a7febf0c545acec7babc7fa3c33e705d62ed074da2024','Teri':'7dfa5ccb1cc2f6f98f4d8421f58b64088f1b779441e8b24331f47bf9fd1a5bb1','Bowen':'fd6799724957625584b2b19b792703bffa9de4c07c15eff4ce674b5e1f770003','Lucy':'1a431a30178a64137bffb91591d06a757d6eb65528749adae84ec24709571a2e','Peter':'532f14cc0e8d789c19ae733b0024abe43f93106514a04a7917416de29a22ab0d','Christina':'7d0f49167053e34f6111881ff134546f39e8b95fbe875f4a035956b756330f30','Man':'1d6cdc61a02a24561aab6fea78361323acea529f9ac5704f4c446e1f1a381774','Yaxuan':'96d9743dca7e426e2cadc479bfecc08f452d8dd7a8ee10c1633cd0b44cfb1162'};
+const ACCT_HASH={'Emma':'867ebedfa81afd5fd4d7754d486d35d207eaa861654c9a110cff28cde0338a24','Steven':'005ad6acd11542fa2d73eb82386158c5d758bd9d11aacf4240da78fdbb1667f1','Minglu':'28bd4d5c53c75dafd28a7febf0c545acec7babc7fa3c33e705d62ed074da2024','Teri':'7dfa5ccb1cc2f6f98f4d8421f58b64088f1b779441e8b24331f47bf9fd1a5bb1','Bowen':'fd6799724957625584b2b19b792703bffa9de4c07c15eff4ce674b5e1f770003','Lucy':'1a431a30178a64137bffb91591d06a757d6eb65528749adae84ec24709571a2e','Peter':'532f14cc0e8d789c19ae733b0024abe43f93106514a04a7917416de29a22ab0d','Christina':'7d0f49167053e34f6111881ff134546f39e8b95fbe875f4a035956b756330f30','Man':'1d6cdc61a02a24561aab6fea78361323acea529f9ac5704f4c446e1f1a381774','Yaxuan':'96d9743dca7e426e2cadc479bfecc08f452d8dd7a8ee10c1633cd0b44cfb1162','Ferrari':'8b5e36a47aa6b1ae9565f745f66e5f85c4b46f4a522a8ac25d5f17957e3d9b33' };
 let AUTH_DEGRADED=false;
 function sha256Sync(msg){
   function rr(x,n){return (x>>>n)|(x<<(32-n));}
@@ -2557,10 +2557,11 @@ function enterApp(){
   if($('closeBtn'))$('closeBtn').style.display=(session.role==='finance')?'':'none';
   for(const id of ['ordBulkBtn','ariBulkBtn'])if($(id))$(id).style.display=(session.role==='finance')?'':'none';
   if($('hoBtn'))$('hoBtn').style.display=(session.role==='finance')?'':'none';
+  if($('nosFreeBtn'))$('nosFreeBtn').style.display=(session.role==='finance')?'':'none';
   try{
     moreMenuBuild('ariMore',$('ariAddBtn'),[['分析',['ariRcBigBtn','agingBtn','cashBtn','gmBtn','blBtn','cpBtn','tmBtn']],['月结',['closeBtn','ariArcBtn','vatBtn']],['其他',['ariOvdBtn2','ariBulkBtn']]]);
     moreMenuBuild('apMore',$('apExportBtn'),[['体检',['apDupScanBtn']]]);
-    moreMenuBuild('ordMore',$('benchBtn'),[['分析',['ordMrBtn','ordCaBtn','ordSupBtn','ordStatsBtn']],['其他',['ordBulkBtn','hoBtn']]]);
+    moreMenuBuild('ordMore',$('benchBtn'),[['分析',['ordMrBtn','ordCaBtn','ordSupBtn','ordStatsBtn']],['其他',['ordBulkBtn','hoBtn','nosFreeBtn']]]);
     moreMenuRefresh();
   }catch(e){}
   myNamePurge();
@@ -3432,6 +3433,72 @@ async function ordGenNoClaimed(prefix,id){
   }
   throw new Error('连续 20 个候选号都已被占用，请刷新页面后重试');
 }
+
+const NOS_PEND_KEY='img-nos-pend';let _nosPend=null;
+function _nosPendLoad(){if(_nosPend)return _nosPend;_nosPend={};try{const v=JSON.parse(localStorage.getItem(NOS_PEND_KEY)||'{}');if(v&&typeof v==='object')_nosPend=v;}catch(e){}return _nosPend;}
+function _nosPendSave(){try{localStorage.setItem(NOS_PEND_KEY,JSON.stringify(_nosPend||{}));}catch(e){}}
+function nosPendKey(no){return DB_PREFIX+'|'+nosKey(no);}
+function nosPendingId(no){const m=_nosPendLoad();const r=m[nosPendKey(no)];if(r&&r.id&&Date.now()-(r.at||0)<7*86400000)return r.id;return null;}
+function nosPendingSet(no,id){const m=_nosPendLoad();m[nosPendKey(no)]={id:id,at:Date.now()};_nosPendSave();}
+function nosPendingClear(no){const m=_nosPendLoad();delete m[nosPendKey(no)];_nosPendSave();}
+
+async function nosFreeCheck(no){
+  no=String(no||'').trim();if(!no)throw new Error('请输入成单号');
+  if(!USE_CLOUD||!rtdb)throw new Error('当前没有连上云端，不能查询占号');
+  let cur=null;
+  try{const s=await _withTimeout(rtdb.ref(NOS_ROOT+nosKey(no)).once('value'),10000,'占号表读取');cur=s&&s.val();}catch(e){throw new Error('网络太慢，暂时读不到占号表，请稍后再试');}
+  if(!cur||!cur.id)return {no:no,state:'free'};
+  const loc=ordItems.find(function(o){return !o.deleted&&(o.orderNo===no||o.inqNo===no||o.id===cur.id);});
+  if(loc)return {no:no,state:'inuse',holder:cur,where:'订单 '+(loc.orderNo||loc.inqNo)+'（'+(loc.customer||'—')+'）'};
+  const ar=ariItems.find(function(x){return !x.deleted&&x.orderNo===no;});if(ar)return {no:no,state:'inuse',holder:cur,where:'应收 '+(ar.invNo||'待开票')};
+  const ap=apItems.find(function(x){return !x.deleted&&x.orderNo===no;});if(ap)return {no:no,state:'inuse',holder:cur,where:'应付 '+(ap.invNo||ap.supplier||'')};
+  if(typeof STORE_MODE!=='undefined'&&STORE_MODE==='v2'){
+    let rec;try{const s=await _withTimeout(rtdb.ref(v2Path(ORD_PATH)+'/'+cur.id).once('value'),12000,'订单库读取');rec=s&&s.val();}catch(e){throw new Error('网络太慢，暂时读不到云端订单库，请稍后再试');}
+    if(rec&&!rec.deleted)return {no:no,state:'inuse',holder:cur,where:'云端订单 '+(rec.orderNo||rec.inqNo||cur.id)+'（'+(rec.customer||'—')+'，本机列表还没刷出来）'};
+  }
+  return {no:no,state:'orphan',holder:cur};
+}
+async function nosFree(no,reason){
+  if(!(session&&session.role==='finance'))throw new Error('只有财务可以释放占号');
+  reason=String(reason||'').trim();if(!reason)throw new Error('请填写释放原因');
+  const c=await nosFreeCheck(no);
+  if(c.state==='free')throw new Error('成单号 '+c.no+' 没有被占用，不用释放');
+  if(c.state!=='orphan')throw new Error('成单号 '+c.no+' 有对应记录（'+c.where+'），不能释放');
+  const ref=rtdb.ref(NOS_ROOT+nosKey(c.no));
+  await _withTimeout(new Promise(function(res,rej){ref.transaction(function(cur){if(cur&&cur.id===c.holder.id)return null;return cur;},function(err,committed){if(err)rej(err);else res(committed);});}),12000,'释放占号').catch(async function(e){
+    const s=await _withTimeout(ref.once('value'),8000,'读');const cur=s&&s.val();if(cur&&cur.id===c.holder.id)await _withTimeout(ref.remove(),8000,'删');});
+  try{await _withTimeout(rtdb.ref(DB_PREFIX+'img-ap/sys/nosFreeLog/'+Date.now()+'_'+nosKey(c.no)).set({no:c.no,id:c.holder.id,heldBy:c.holder.by||'',heldAt:c.holder.at||0,by:session.name,at:Date.now(),reason:reason}),8000,'留痕');}catch(e){console.warn('nosFreeLog',e&&e.message);}
+  nosPendingClear(c.no);
+  return c;
+}
+function nosFreeOpen(){
+  const old=document.getElementById('nosFreeOvl');if(old)old.remove();
+  const ovl=document.createElement('div');ovl.id='nosFreeOvl';ovl.style.cssText='position:fixed;inset:0;background:rgba(20,28,26,.45);z-index:2400;display:flex;align-items:center;justify-content:center';
+  const card=document.createElement('div');card.style.cssText='background:var(--card,#fff);border-radius:14px;padding:20px 22px;width:min(500px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:13px';
+  card.innerHTML='<div style="font-weight:700;font-size:15px;margin-bottom:8px">🔓 释放空占号</div>'+
+    '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px">用于：同事新建订单时提示"成单号已被某人使用"，但到处都搜不到这张单（多半是上次保存时网络慢，号占上了、订单没存成）。有订单的号不会被释放。</div>'+
+    '<div class="field"><label for="nosFreeNo">成单号</label><div style="display:flex;gap:8px"><input id="nosFreeNo" type="text" placeholder="例如 IMG261203" style="flex:1"><button class="btn-ghost" id="nosFreeChk" type="button">查询</button></div></div>'+
+    '<div id="nosFreeRes" style="margin:10px 0;font-size:12.5px"></div>'+
+    '<div id="nosFreeAct" style="display:none"><div class="field"><label for="nosFreeWhy">释放原因（必填）</label><input id="nosFreeWhy" type="text" placeholder="例如：Teri 12/02 新建时网络超时，号占上了但订单没存成"></div></div>'+
+    '<div id="nosFreeErr" style="display:none;color:var(--bad);font-size:12.5px;margin:6px 0"></div>'+
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn-ghost" id="nosFreeCancel" type="button">关闭</button><button class="btn-add" id="nosFreeOk" type="button" style="display:none">释放</button></div>';
+  ovl.appendChild(card);document.body.appendChild(ovl);
+  const $$=function(id){return document.getElementById(id);};const close=function(){ovl.remove();};
+  ovl.onclick=function(e){if(e.target===ovl)close();};$$('nosFreeCancel').onclick=close;
+  const err=function(t){$$('nosFreeErr').textContent=t;$$('nosFreeErr').style.display=t?'block':'none';};
+  let last=null;
+  const fmtT=function(t){try{return t?new Date(t).toLocaleString('de-DE'):'—';}catch(e){return '—';}};
+  $$('nosFreeChk').onclick=async function(){err('');last=null;$$('nosFreeAct').style.display='none';$$('nosFreeOk').style.display='none';const r=$$('nosFreeRes');r.innerHTML='<span>查询中…</span>';
+    try{const c=await nosFreeCheck($$('nosFreeNo').value);last=c;
+      if(c.state==='free')r.innerHTML='<span style="color:var(--good)">这个号没有被占用，可以直接使用。</span>';
+      else if(c.state==='inuse')r.innerHTML='<span style="color:var(--warn)">这个号有对应记录，不能释放：</span> '+esc(c.where)+'<br><span>占号人</span> '+esc(c.holder.by||'—')+' · '+esc(fmtT(c.holder.at));
+      else{r.innerHTML='<span style="color:var(--bad)">空占号：云端登记了，但找不到对应的订单、应收或应付。</span><br><span>占号人</span> '+esc(c.holder.by||'—')+' · '+esc(fmtT(c.holder.at))+(c.holder.soft?' · <span>网络慢时登记</span>':'');$$('nosFreeAct').style.display='';$$('nosFreeOk').style.display='';}
+    }catch(e){r.innerHTML='';err((e&&e.message)||String(e));}};
+  $$('nosFreeNo').onkeydown=function(e){if(e.key==='Enter')$$('nosFreeChk').click();};
+  $$('nosFreeOk').onclick=async function(){err('');if(!last||last.state!=='orphan')return;const b=this;b.disabled=true;
+    try{await nosFree(last.no,$$('nosFreeWhy').value);close();toast('已释放成单号 '+last.no);}catch(e){err((e&&e.message)||String(e));b.disabled=false;}};
+}
+window.nosPendingId=nosPendingId;window.nosFreeCheck=nosFreeCheck;window.nosFree=nosFree;window.nosFreeOpen=nosFreeOpen;
 window.noClaim=noClaim;window.noRelease=noRelease;window.nosBackfill=nosBackfill;window.ordGenNoClaimed=ordGenNoClaimed;
 
 function reconParseCsv(text){
@@ -12249,8 +12316,10 @@ async function ordSaveEdit(){
     }else{
       const nm=$('oOwner').value.trim()||bizName();
       const isInq=$('oTypeInq').checked;
+      const _pid=nosPendingId(no)||('o'+Date.now()+Math.random().toString(36).slice(2,7));
+      nosPendingSet(no,_pid);
       const o={
-        id:'o'+Date.now()+Math.random().toString(36).slice(2,7),
+        id:_pid,
         type:isInq?'inq':undefined,
         orderNo:no,customer:cust,owner:nm,
         salePrice:sale,saleCur:$('oSaleCur').value,vatRate:CO.vat?(parseFloat($('oVatRate').value)||19):0,desc:$('oDesc').value.trim(),
@@ -12261,7 +12330,7 @@ async function ordSaveEdit(){
       o.comments.push({author:nm,role:session.role,text:'创建订单，开始安排服务项与供应商询价。',time:Date.now()});
       await noClaim(no,o.id);
       ordItems.push(o);
-      try{await ordSave();}catch(e){ordEditingId=o.id;throw e;}
+      try{await ordSave();nosPendingClear(no);}catch(e){ordEditingId=o.id;throw e;}
       toast('订单已创建：'+no);
     }
     $('ordEditOverlay').classList.remove('open');
@@ -13506,6 +13575,12 @@ function ariDetail(x){
     bSt.onclick=e=>{e.stopPropagation();stornoOpen(x);};
     act.appendChild(bSt);
   }
+  if(session.role==='finance'&&typeof ariTaxFixInfo==='function'&&ariTaxFixInfo(x)){
+    const bR=document.createElement('button');bR.className='btn-sm';bR.textContent='％ 更正税率';
+    bR.title='真实发票开对了、平台里登记的税率错了时使用：只改税率、税额和含税合计，净额与到账不变，留修改记录';
+    bR.onclick=e=>{e.stopPropagation();ariTaxFixOpen(x);};
+    act.appendChild(bR);
+  }
   if(session.role==='finance'){
     const bE=document.createElement('button');bE.className='btn-sm';bE.textContent='✎ 编辑';
     bE.onclick=e=>{e.stopPropagation();ariOpenEdit(x);};
@@ -14177,6 +14252,7 @@ if($('ariRcBigBtn'))$('ariRcBigBtn').onclick=rcBigOpen;
 if($('benchBtn'))$('benchBtn').onclick=benchOpen;
 if($('ordBulkBtn'))$('ordBulkBtn').onclick=ordBulkOpen;
 if($('hoBtn'))$('hoBtn').onclick=hoOpen;
+if($('nosFreeBtn'))$('nosFreeBtn').onclick=nosFreeOpen;
 if($('ariBulkBtn'))$('ariBulkBtn').onclick=ariBulkOpen;
 if($('ariArcBtn'))$('ariArcBtn').onclick=arcOpen;
 if($('closeBtn'))$('closeBtn').onclick=closeOpen;
@@ -14908,6 +14984,75 @@ function ariRateFixOpen(){
 }
 window.ariRateFixOpen=ariRateFixOpen;
 if($('ariRateBtn'))$('ariRateBtn').onclick=ariRateFixOpen;
+
+function ariTaxFixInfo(x){
+  if(!x||x.deleted||!x.invNo||x.storno||x.cancelledBy)return null;
+  if(typeof CO!=='undefined'&&!CO.vat)return null;
+  const L=(x.linesLocked&&x.linesLocked.length)?x.linesLocked:(x.lines||[]);
+  const rs={};L.forEach(function(l){if(l.vat!=null&&l.vat!=='')rs[String(Number(l.vat)||0)]=1;});
+  const rates=Object.keys(rs).map(Number);
+  if(rates.length>1)return {mixed:true,rates:rates.sort()};
+  return {mixed:false,cur:rates.length?rates[0]:(Number(x.vatRate)||0),head:Number(x.vatRate)||0};
+}
+async function ariTaxFix(id,rate,reason,alsoOrder){
+  if(!(session&&session.role==='finance'))throw new Error('只有财务可以更正税率');
+  const x=ariItems.find(function(y){return y.id===id;});if(!x)throw new Error('记录不存在');
+  const info=ariTaxFixInfo(x);if(!info)throw new Error('这张记录不能更正税率（未开票或已冲销）');
+  if(info.mixed)throw new Error('这张发票的明细有多种税率（'+info.rates.map(function(r){return r+'%';}).join(' / ')+'），不能整张改成一个税率');
+  const r=Number(rate);if(!(r===0||r===19))throw new Error('请选择正确的税率');
+  reason=String(reason||'').trim();if(!reason)throw new Error('请填写更正原因');
+  const net=Number(x.net)||0;const nv=Math.round(net*r)/100,ng=Math.round((net+nv)*100)/100;
+  const old={rate:info.cur,vat:Number(x.vat)||0,gross:Number(x.gross)||0};
+  if(old.rate===r&&Math.abs(old.vat-nv)<=0.005&&Math.abs(old.gross-ng)<=0.005&&info.head===r)throw new Error('这张发票已经是 '+r+'%，不用改');
+  for(const l of (x.linesLocked||[]))l.vat=r;for(const l of (x.lines||[]))l.vat=r;
+  x.vatRate=r;x.vat=nv;x.gross=ng;x.vatBreak=null;x.vatMixed=false;x._up=Date.now();
+  x.rateFix={from:old.rate,to:r,by:session.name,at:Date.now(),reason:reason};
+  (x.comments=x.comments||[]).push({author:session.name,role:'finance',text:'％ 更正税率：'+old.rate+'% → '+r+'%，税额 '+fmt(old.vat)+' → '+fmt(nv)+'，含税 '+fmt(old.gross)+' → '+fmt(ng)+' '+(x.currency||'EUR')+'；净额 '+fmt(net)+' 不变。原因：'+reason,time:Date.now()});
+  let ordNote='';
+  try{const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===x.orderNo;});
+    if(o){let touched=false;
+      if(o.inv&&o.inv.no===x.invNo){o.inv.gross=ng;o.inv.vatRate=r;touched=true;}
+      let n=0;if(alsoOrder){for(const sv of (o.svc||[])){const cv=(sv.vat!=null&&sv.vat!=='')?Number(sv.vat)||0:VAT_DEF;if(cv===old.rate&&cv!==r){sv.vat=r;n++;}}if((Number(o.vatRate)||0)===old.rate&&old.rate!==r){o.vatRate=r;}if(n)ordNote='，订单服务项 '+n+' 行同步改为 '+r+'%';}
+      if(touched||n){logAdd(o,'发票 '+x.invNo+' 更正税率 '+old.rate+'% → '+r+'%（含税 '+fmt(old.gross)+' → '+fmt(ng)+'）'+ordNote+'。原因：'+reason);o.up=Date.now();await ordSave();}
+    }}catch(e){console.warn('ariTaxFix 订单同步',e&&e.message);ordNote='（订单同步没有成功：'+((e&&e.message)||'')+'）';}
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  return {from:old.rate,to:r,vat:nv,gross:ng,ordNote:ordNote};
+}
+function ariTaxFixOpen(x){
+  const old=document.getElementById('ariTaxOvl');if(old)old.remove();
+  const info=ariTaxFixInfo(x);if(!info)return;
+  const ovl=document.createElement('div');ovl.id='ariTaxOvl';ovl.style.cssText='position:fixed;inset:0;background:rgba(20,28,26,.45);z-index:2400;display:flex;align-items:center;justify-content:center';
+  const card=document.createElement('div');card.style.cssText='background:var(--card,#fff);border-radius:14px;padding:20px 22px;width:min(520px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:13px';
+  const net=Number(x.net)||0;
+  let h='<div style="font-weight:700;font-size:15px;margin-bottom:8px">％ 更正税率</div>'+
+    '<div style="margin-bottom:8px"><span>发票</span> <b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b> · '+esc(x.customer||'—')+(x.orderNo?' · '+esc(x.orderNo):'')+'</div>';
+  if(info.mixed){h+='<div style="color:var(--bad);margin:10px 0"><span>这张发票的明细有多种税率，不能整张改成一个税率。</span> '+info.rates.map(function(r){return r+'%';}).join(' / ')+'</div><div style="text-align:right"><button class="btn-ghost" id="ariTaxCancel" type="button">关闭</button></div>';}
+  else{
+    h+='<div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px">'+'只用于：真实发票开对了，平台里登记的税率错了。净额、发票号、到账记录都不变。如果发给客户的发票本身开错了，请走「冲销此发票」。'+'</div>'+
+      '<div style="background:var(--n-wash);border-radius:8px;padding:8px 10px;margin-bottom:10px">'+'<span>现在：</span><b>'+info.cur+'%</b> · <span>净额</span> '+fmt(net)+' · <span>税额</span> '+fmt(Number(x.vat)||0)+' · <span>含税</span> <b>'+fmt(Number(x.gross)||0)+'</b> '+esc(x.currency||'EUR')+'</div>'+
+      '<div class="field"><label for="ariTaxSel">正确的税率</label><select id="ariTaxSel"><option value="">请选择</option><option value="0">0%（出口/反向征收）</option><option value="19">19%（德国境内）</option></select></div>'+
+      '<div id="ariTaxPrev" style="margin:8px 0;font-size:12.5px"></div>'+
+      '<div class="field"><label for="ariTaxReason">更正原因（必填）</label><input id="ariTaxReason" type="text" placeholder="例如：客户在荷兰，发票按反向征收 0 % 开具，订单下单时误选 19 %"></div>'+
+      (x.orderNo?'<label style="display:flex;gap:6px;align-items:flex-start;margin:8px 0;font-size:12.5px"><input type="checkbox" id="ariTaxOrd" checked style="margin-top:2px"><span>同时把订单里税率相同的服务项改成这个税率（以后再出报价、追加开票不会再带出旧税率）</span></label>':'')+
+      '<div id="ariTaxErr" style="display:none;color:var(--bad);font-size:12.5px;margin:6px 0"></div>'+
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn-ghost" id="ariTaxCancel" type="button">取消</button><button class="btn-add" id="ariTaxOk" type="button">确认更正</button></div>';
+  }
+  card.innerHTML=h;ovl.appendChild(card);document.body.appendChild(ovl);
+  const close=function(){ovl.remove();};ovl.onclick=function(e){if(e.target===ovl)close();};document.getElementById('ariTaxCancel').onclick=close;
+  if(info.mixed)return;
+  const sel=document.getElementById('ariTaxSel'),prev=document.getElementById('ariTaxPrev'),err=document.getElementById('ariTaxErr');
+  sel.onchange=function(){if(sel.value===''){prev.textContent='';return;}const r=Number(sel.value),v=Math.round(net*r)/100,g=Math.round((net+v)*100)/100;
+    prev.innerHTML='<span>更正后：</span><b>'+r+'%</b> · <span>净额</span> '+fmt(net)+' · <span>税额</span> '+fmt(v)+' · <span>含税</span> <b>'+fmt(g)+'</b> '+esc(x.currency||'EUR');};
+  document.getElementById('ariTaxOk').onclick=async function(){
+    err.style.display='none';const b=this;
+    if(sel.value===''){err.textContent='请选择正确的税率';err.style.display='block';return;}
+    b.disabled=true;
+    try{const ordCb=document.getElementById('ariTaxOrd');const res=await ariTaxFix(x.id,Number(sel.value),document.getElementById('ariTaxReason').value,!!(ordCb&&ordCb.checked));close();toast('税率已更正');try{renderARI();}catch(e){}try{renderORD();}catch(e){}}
+    catch(e){err.textContent=(e&&e.message)||String(e);err.style.display='block';b.disabled=false;}
+  };
+}
+window.ariTaxFix=ariTaxFix;window.ariTaxFixInfo=ariTaxFixInfo;window.ariTaxFixOpen=ariTaxFixOpen;
 if($('ariVatBtn'))$('ariVatBtn').onclick=ariVatFixOpen;
 if($('ariReconBtn'))$('ariReconBtn').onclick=function(){try{arReconOpen();}catch(e){toast(e.message||e);}};
 
@@ -18899,6 +19044,33 @@ Object.assign(I18N,{
 "没有逾期应收。":{en:"No overdue receivables.",de:"Keine überfälligen Forderungen."},
 "只读总览 · 数字取整到欧元 · 仅统计欧元":{en:"Read-only overview · rounded to euros · EUR only",de:"Nur-Lese-Übersicht · auf Euro gerundet · nur EUR"},
 "打开":{en:"Open",de:"Öffnen"},
+"％ 更正税率":{en:"％ Correct VAT rate",de:"％ USt-Satz korrigieren"},
+"真实发票开对了、平台里登记的税率错了时使用：只改税率、税额和含税合计，净额与到账不变，留修改记录":{en:"Use when the real invoice is correct but the rate recorded here is wrong: only rate, VAT and gross change; net amount and payments stay; a change record is kept",de:"Verwenden, wenn die echte Rechnung stimmt, der hier erfasste Satz aber falsch ist: nur Satz, USt und Brutto ändern sich; Netto und Zahlungen bleiben; die Änderung wird protokolliert"},
+"只用于：真实发票开对了，平台里登记的税率错了。净额、发票号、到账记录都不变。如果发给客户的发票本身开错了，请走「冲销此发票」。":{en:"Only for: the real invoice is correct, the rate recorded here is wrong. Net amount, invoice number and payments stay unchanged. If the invoice sent to the customer is itself wrong, use \"Cancel this invoice\".",de:"Nur für: Die echte Rechnung stimmt, der hier erfasste Satz ist falsch. Netto, Rechnungsnummer und Zahlungen bleiben unverändert. Ist die an den Kunden gesendete Rechnung selbst falsch, bitte „Rechnung stornieren“ verwenden."},
+"现在：":{en:"Now: ",de:"Aktuell: "},
+"更正后：":{en:"After correction: ",de:"Nach Korrektur: "},
+"正确的税率":{en:"Correct rate",de:"Richtiger Satz"},
+"更正原因（必填）":{en:"Reason (required)",de:"Grund (Pflichtfeld)"},
+"例如：客户在荷兰，发票按反向征收 0 % 开具，订单下单时误选 19 %":{en:"e.g. customer in NL, invoice issued with reverse charge 0 %, order entered with 19 % by mistake",de:"z. B. Kunde in NL, Rechnung mit Reverse Charge 0 % ausgestellt, Auftrag versehentlich mit 19 % erfasst"},
+"同时把订单里税率相同的服务项改成这个税率（以后再出报价、追加开票不会再带出旧税率）":{en:"Also set the order's service lines with the same rate to this rate (future quotations and additional invoices will no longer pick up the old rate)",de:"Auch die Leistungszeilen des Auftrags mit demselben Satz auf diesen Satz setzen (künftige Angebote und Zusatzrechnungen übernehmen den alten Satz nicht mehr)"},
+"确认更正":{en:"Confirm correction",de:"Korrektur bestätigen"},
+"税率已更正":{en:"VAT rate corrected",de:"USt-Satz korrigiert"},
+"请选择正确的税率":{en:"Please select the correct rate",de:"Bitte den richtigen Satz wählen"},
+"请填写更正原因":{en:"Please enter the reason",de:"Bitte den Grund angeben"},
+"这张发票的明细有多种税率，不能整张改成一个税率。":{en:"This invoice has lines with different rates; it cannot be set to a single rate as a whole.",de:"Diese Rechnung enthält Zeilen mit unterschiedlichen Sätzen und kann nicht insgesamt auf einen Satz gesetzt werden."},
+"🔓 释放空占号":{en:"🔓 Release unused order no.",de:"🔓 Belegte Auftragsnr. freigeben"},
+"同事新建订单提示成单号已被占用、但到处搜不到这张单时，由财务释放这个号（有订单的号不会被释放，留痕）":{en:"When a colleague is told an order no. is taken but the order cannot be found anywhere, finance can release the number (numbers with an order are never released; logged)",de:"Wenn eine Auftragsnr. als belegt gemeldet wird, der Auftrag aber nirgends zu finden ist, kann die Buchhaltung die Nummer freigeben (Nummern mit Auftrag nie; wird protokolliert)"},
+"用于：同事新建订单时提示\"成单号已被某人使用\"，但到处都搜不到这张单（多半是上次保存时网络慢，号占上了、订单没存成）。有订单的号不会被释放。":{en:"For: a colleague creating an order is told the order no. is already used, but the order cannot be found anywhere (usually the network was slow on the last save: the number was reserved but the order not saved). Numbers with an order are never released.",de:"Für: Beim Anlegen wird gemeldet, die Auftragsnr. sei bereits vergeben, der Auftrag ist aber nirgends zu finden (meist war das Netz beim letzten Speichern langsam: Nummer reserviert, Auftrag nicht gespeichert). Nummern mit Auftrag werden nie freigegeben."},
+"查询":{en:"Check",de:"Prüfen"},
+"释放原因（必填）":{en:"Reason (required)",de:"Grund (Pflichtfeld)"},
+"例如：Teri 12/02 新建时网络超时，号占上了但订单没存成":{en:"e.g. network timeout on 12/02 while creating: number reserved, order not saved",de:"z. B. Netz-Timeout am 02.12. beim Anlegen: Nummer reserviert, Auftrag nicht gespeichert"},
+"释放":{en:"Release",de:"Freigeben"},
+"查询中…":{en:"Checking…",de:"Wird geprüft…"},
+"这个号没有被占用，可以直接使用。":{en:"This number is not taken and can be used.",de:"Diese Nummer ist frei und kann verwendet werden."},
+"这个号有对应记录，不能释放：":{en:"This number has a record and cannot be released:",de:"Zu dieser Nummer gibt es einen Datensatz; Freigabe nicht möglich:"},
+"占号人":{en:"Reserved by",de:"Reserviert von"},
+"空占号：云端登记了，但找不到对应的订单、应收或应付。":{en:"Unused reservation: registered in the cloud, but no order, receivable or payable found.",de:"Leere Reservierung: in der Cloud eingetragen, aber kein Auftrag, keine Forderung und keine Verbindlichkeit gefunden."},
+"网络慢时登记":{en:"registered on a slow network",de:"bei langsamem Netz eingetragen"},
 "香港":{en:"HK",de:"HK"},
 "手续费每票最低（EUR）":{en:"Minimum fee per shipment (EUR)",de:"Mindestprovision je Sendung (EUR)"},
 "查验操作费每票（EUR）":{en:"Inspection handling fee per shipment (EUR)",de:"Abfertigungspauschale Zollbeschau je Sendung (EUR)"},
@@ -19336,7 +19508,7 @@ function scopeBlocks(id){
 }
 
 const SCOPE_HIDE=['tabHOME','tabANA','tabAP','tabBASE','tabBANK','tabHR','gsBtn','ntfBtn','logBtn','baseBackupBar','rcBtn','laneBtn','quoteBtn','benchBtn',
-  'ordAddBtn','ordMore','subKAN','ordExportBtn','ordInqSaBtn','ordMrBtn','ordCaBtn','ordSupBtn','ordStatsBtn','ordBulkBtn','hoBtn',
+  'ordAddBtn','ordMore','subKAN','ordExportBtn','ordInqSaBtn','ordMrBtn','ordCaBtn','ordSupBtn','ordStatsBtn','ordBulkBtn','hoBtn','nosFreeBtn',
   'ariRcBigBtn','gmBtn','blBtn','cpBtn','tmBtn','cashBtn','closeBtn','ariArcBtn','ariBulkBtn','vatBtn','tabBOSS'];
 
 function scopeViewOk(t){
