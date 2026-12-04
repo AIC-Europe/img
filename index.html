@@ -858,6 +858,7 @@ td{font-size:12.5px}
         <button class="btn-ghost" id="ariReconBtn" type="button" style="display:none" title="上传 sevDesk 发票导出 CSV，逐张比对发票号/净额/含税/收款状态，输出差异清单（财务）">📑 sevDesk 对账</button>
         <button class="btn-ghost" id="ariArchBtn" type="button" style="display:none"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg> 函件归档</button>
         <button class="dens-btn" id="ariDensBtn" type="button" title="切换行高：紧凑 / 舒适"><svg class="ic" aria-hidden="true"><use href="#i-rows"/></svg> 紧凑</button><button class="btn-ghost" id="ariExportBtn" type="button">导出 Excel</button><button class="btn-ghost" id="ariOvdBtn2" type="button"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg> 导出逾期发票</button><button class="btn-ghost" id="ariRcBigBtn" type="button" style="display:none">📊 收入成本大表</button><button class="btn-ghost" id="gmBtn" type="button" style="display:none" title="毛利趋势（月/客户/服务分类/负责人）+ 低毛利/负毛利预警（只读，大表口径）">📈 毛利预警</button><button class="btn-ghost" id="blBtn" type="button" style="display:none" title="清提派 vs 卡车派送：收入/毛利率/单均毛利/DSO（只读，大表口径）">🏁 业务线对比</button><button class="btn-ghost" id="cpBtn" type="button" style="display:none" title="按客户：收入/毛利/毛利率/DSO/回款天数/逾期率/冲销率（只读）">👥 客户盈利画像</button><button class="btn-ghost" id="tmBtn" type="button" style="display:none" title="按制作人：建单/完结/SOP周期/滞留率/开票延迟/询价转化（只读，公平口径）">🧭 团队效率</button><button class="btn-ghost" id="cashBtn" type="button" style="display:none" title="未来13周现金流预测：应收到期流入 − 应付到期流出（只读分析）">💧 现金流预测</button><button class="btn-ghost" id="vatBtn" type="button" style="display:none" title="按应收应付发票推算每月、每季度应缴或应退的增值税，并与事务所的账核对">🧾 增值税预估与对账</button><button class="btn-ghost" id="agingBtn" type="button" style="display:none" title="AR/AP 账龄分桶 + DSO/DPO + 近6个月趋势（只读分析）">📅 账龄分析</button><button class="btn-ghost" id="ariBulkBtn" type="button" style="display:none" title="对当前筛选结果批量操作（催收标记）">🧰 批量操作</button><button class="btn-ghost" id="closeBtn" type="button" style="display:none" title="月结清单：自动检测项自动打勾，人工项勾选后保存（财务）">✅ 月结清单</button><button class="btn-ghost" id="ariArcBtn" type="button" style="display:none" title="生成整月凭证包（大表 Excel + 全部收入/成本发票 PDF）并登记归档记录，请另存到公司网盘作为第二副本">📦 月度归档</button>
+        <button class="btn-ghost" id="ariMergeBtn" type="button" style="display:none" title="把同一客户的几张待开票开在同一张发票上（每张订单仍各记一条应收，共用一个发票号；财务）">🧾 合并开票</button>
         <button class="btn-add" id="ariAddBtn" type="button" style="display:none">＋ 登记发票</button>
       </div>
         <div id="ariOwnBar" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-2px 0 10px"></div>
@@ -1084,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.3</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.6</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1888,7 +1889,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=44.3;
+const APP_VERSION=44.6;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -2540,6 +2541,7 @@ function enterApp(){
   $('tabBASE').style.display=canAnalytics()?'':'none';
 
   $('ariAddBtn').style.display=(session.role==='finance'&&!isRO())?'':'none';
+  if($('ariMergeBtn'))$('ariMergeBtn').style.display=(session.role==='finance'&&!isRO())?'':'none';
   if($('balBtn'))$('balBtn').style.display=(session.role==='finance'&&!isRO())?'':'none';
   if($('logBtn'))$('logBtn').style.display=canLog()?'':'none';
   if($('ntfBtn')){$('ntfBtn').style.display='';try{ntfBadge();}catch(e){}}
@@ -3145,16 +3147,19 @@ function pPickRender(){
     .sort((a,b)=>((a.due||a.invDate||'')<(b.due||b.invDate||''))?-1:1);
   if(!cust||!open.length){wrap.style.display='none';box.innerHTML='';_pPickSel.clear();pReconUpdate();return;}
   wrap.style.display='';
-  box.innerHTML=open.map(x=>{
-    const rest=Math.round(((Number(x.gross)||0)-ariPaid(x))*100)/100;
+  const _grp=[];const _gm=new Map();
+  for(const x of open){const k=(x.mergeInv&&x.mergeInv.id)?('g:'+x.mergeInv.id):('x:'+x.id);let e=_gm.get(k);if(!e){e={x:x,ids:[],rest:0};_gm.set(k,e);_grp.push(e);}e.ids.push(x.id);e.rest+=((Number(x.gross)||0)-ariPaid(x));}
+  box.innerHTML=_grp.map(e=>{
+    const x=e.x,rest=Math.round(e.rest*100)/100;
     return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;font-size:12.5px">'+
-      '<input type="checkbox" class="p-pick" data-id="'+esc(x.id)+'" data-no="'+esc(x.invNo)+'" data-rest="'+rest+'"'+(_pPickSel.has(x.id)?' checked':'')+' style="accent-color:var(--pine);width:15px;height:15px">'+
-      '<b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b>'+
+      '<input type="checkbox" class="p-pick" data-id="'+esc(x.id)+'" data-ids="'+esc(e.ids.join(','))+'" data-no="'+esc(x.invNo)+'" data-rest="'+rest+'"'+(e.ids.some(id=>_pPickSel.has(id))?' checked':'')+' style="accent-color:var(--pine);width:15px;height:15px">'+
+      '<b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b>'+(e.ids.length>1?'<span class="badge part" style="font-size:10.5px">合并 '+e.ids.length+' 单</span>':'')+
       '<span style="color:var(--ink-soft)">到期 '+esc(x.due||'—')+'</span>'+
       '<span style="margin-left:auto;font-family:var(--font-num);font-weight:700;color:'+(rest<0?'var(--pine)':'var(--bad)')+'">'+fmt(rest)+'</span></label>';
   }).join('');
   box.querySelectorAll('.p-pick').forEach(cb=>{cb.onchange=function(){
-    if(this.checked)_pPickSel.add(this.dataset.id);else _pPickSel.delete(this.dataset.id);
+    const _ids=String(this.dataset.ids||this.dataset.id).split(',').filter(Boolean);
+    for(const id of _ids){if(this.checked)_pPickSel.add(id);else _pPickSel.delete(id);}
     const nos=[...box.querySelectorAll('.p-pick:checked')].map(c=>c.dataset.no);
     $('pRef').value=nos.join(', ');
     pReconUpdate();
@@ -3198,7 +3203,7 @@ $('paySave').onclick=async()=>{
     currency:$('pCurrency').value,method:$('pMethod').value,
     ref:$('pRef').value.trim(),orderNo:$('pOrderNo').value.trim(),status:$('pStatus').value,
     note:$('pNote').value.trim(),
-    linkIds:[...document.querySelectorAll('#pPickBox .p-pick:checked')].map(c=>c.dataset.id)
+    linkIds:[...document.querySelectorAll('#pPickBox .p-pick:checked')].flatMap(c=>String(c.dataset.ids||c.dataset.id).split(',').filter(Boolean))
       .filter(id=>{const iv=ariItems.find(v=>v.id===id&&!v.deleted);return iv&&iv.customer===customer;}),
     kind:($('pKindWrap').style.display!=='none'&&$('pKind').value==='deposit')?'deposit':'settle'
   };
@@ -3529,26 +3534,31 @@ function arReconcile(csvText){
   const sev=reconSevRows(reconParseCsv(csvText));
   if(!sev.length)throw new Error('CSV 里没有发票行');
   const dates=sev.map(function(r){return r.date;}).filter(Boolean).sort();const d0=dates[0]||'',d1=dates[dates.length-1]||'';
-  const plat={};for(const x of ariItems){if(x.deleted||!x.invNo)continue;plat[reconNormNo(x.invNo)]=x;}
+
+  const _pl={};for(const x of ariItems){if(x.deleted||!x.invNo)continue;const k=reconNormNo(x.invNo);(_pl[k]=_pl[k]||[]).push(x);}
+  const plat={};for(const k in _pl){const L=_pl[k];const g=L[L.length-1].mergeInv&&L[L.length-1].mergeInv.id;const S=g?L.filter(function(y){return y.mergeInv&&y.mergeInv.id===g;}):[L[L.length-1]];
+    if(S.length===1){const x=S[0];plat[k]={x:x,customer:x.customer||'',orderNo:x.orderNo||'',net:Number(x.net)||0,gross:Number(x.gross)||0,paid:ariPaid(x),done:ariState(x)==='paid'||ariState(x)==='storno',due:x.due||'',merged:0};continue;}
+    plat[k]={x:S[0],customer:S[0].customer||'',orderNo:S.map(function(y){return y.orderNo||'';}).filter(Boolean).join(', '),net:Math.round(S.reduce(function(a,y){return a+(Number(y.net)||0);},0)*100)/100,gross:Math.round(S.reduce(function(a,y){return a+(Number(y.gross)||0);},0)*100)/100,
+      paid:Math.round(S.reduce(function(a,y){return a+ariPaid(y);},0)*100)/100,done:S.every(function(y){const t=ariState(y);return t==='paid'||t==='storno';}),due:S[0].due||'',merged:S.length};}
   const rows=[];const seen=new Set();let same=0;
   for(const s of sev){
-    const k=reconNormNo(s.no);seen.add(k);const x=plat[k];
-    if(!x){rows.push({no:s.no,customer:s.addr.slice(0,40),orderNo:s.ref,kind:'仅 sevDesk',sevNet:s.net,sevGross:s.gross,sevOpen:s.open,note:'平台无此发票号'+(s.ref?('；sevDesk 引用 '+s.ref):'')});continue;}
-    const pNet=Number(x.net)||0,pGross=Number(x.gross)||0,paid=ariPaid(x),pOpen=Math.round((pGross-paid)*100)/100;
+    const k=reconNormNo(s.no);seen.add(k);const P=plat[k];
+    if(!P){rows.push({no:s.no,customer:s.addr.slice(0,40),orderNo:s.ref,kind:'仅 sevDesk',sevNet:s.net,sevGross:s.gross,sevOpen:s.open,note:'平台无此发票号'+(s.ref?('；sevDesk 引用 '+s.ref):'')});continue;}
+    const pNet=P.net,pGross=P.gross,paid=P.paid,pOpen=Math.round((pGross-paid)*100)/100;
     const dNet=(s.net==null)?0:Math.round((pNet-s.net)*100)/100,dGross=(s.gross==null)?0:Math.round((pGross-s.gross)*100)/100;
-    const sevPaid=(s.open!=null)?Math.abs(s.open)<=0.01:!!s.paidTo;const pPaid=ariState(x)==='paid'||ariState(x)==='storno';
+    const sevPaid=(s.open!=null)?Math.abs(s.open)<=0.01:!!s.paidTo;const pPaid=P.done;
     const issues=[];
     if(Math.abs(dNet)>0.01)issues.push('净额差 '+fmt(dNet));
     if(Math.abs(dGross)>0.01)issues.push('含税差 '+fmt(dGross)+(Math.abs(dNet)<=0.01?'（税额口径，用「税额≠明细」工具）':''));
     if(sevPaid!==pPaid)issues.push(sevPaid?'sevDesk 已付、平台未结清（差 '+fmt(pOpen)+'）':'平台已结清、sevDesk 仍 open（去 sevDesk 核销）');
-    if(s.due&&x.due&&s.due!==x.due)issues.push('到期日 '+x.due+' vs '+s.due);
-    if(s.ref&&x.orderNo&&reconNormNo(s.ref)!==reconNormNo(x.orderNo))issues.push('成单号 '+x.orderNo+' vs '+s.ref);
+    if(s.due&&P.due&&s.due!==P.due)issues.push('到期日 '+P.due+' vs '+s.due);
+    if(s.ref&&P.orderNo&&!P.merged&&reconNormNo(s.ref)!==reconNormNo(P.orderNo))issues.push('成单号 '+P.orderNo+' vs '+s.ref);
     if(!issues.length){same++;continue;}
-    rows.push({no:s.no,customer:x.customer||'',orderNo:x.orderNo||'',kind:(Math.abs(dNet)>0.01||Math.abs(dGross)>0.01)?'金额差异':(sevPaid!==pPaid?'状态差异':'其他差异'),sevNet:s.net,sevGross:s.gross,sevOpen:s.open,pNet:pNet,pGross:pGross,pOpen:pOpen,note:issues.join('；')});
+    rows.push({no:s.no,customer:P.customer,orderNo:P.orderNo+(P.merged?'（合并 '+P.merged+' 单）':''),kind:(Math.abs(dNet)>0.01||Math.abs(dGross)>0.01)?'金额差异':(sevPaid!==pPaid?'状态差异':'其他差异'),sevNet:s.net,sevGross:s.gross,sevOpen:s.open,pNet:pNet,pGross:pGross,pOpen:pOpen,note:issues.join('；')});
   }
-  for(const x of ariItems){if(x.deleted||!x.invNo||x.storno||x.cancelledBy)continue;const k=reconNormNo(x.invNo);if(seen.has(k))continue;if(x.invDate&&d0&&d1&&x.invDate>=d0&&x.invDate<=d1)rows.push({no:x.invNo,customer:x.customer||'',orderNo:x.orderNo||'',kind:'仅平台',pNet:Number(x.net)||0,pGross:Number(x.gross)||0,pOpen:Math.round(((Number(x.gross)||0)-ariPaid(x))*100)/100,note:'sevDesk 本期导出里没有：核实发票号/日期，可能录错号'});}
+  for(const x of ariItems){if(x.deleted||!x.invNo||x.storno||x.cancelledBy)continue;const k=reconNormNo(x.invNo);if(seen.has(k))continue;seen.add(k); if(x.invDate&&d0&&d1&&x.invDate>=d0&&x.invDate<=d1)rows.push({no:x.invNo,customer:x.customer||'',orderNo:(plat[k]&&plat[k].merged?plat[k].orderNo+'（合并 '+plat[k].merged+' 单）':(x.orderNo||'')),kind:'仅平台',pNet:plat[k]?plat[k].net:(Number(x.net)||0),pGross:plat[k]?plat[k].gross:(Number(x.gross)||0),pOpen:plat[k]?Math.round((plat[k].gross-plat[k].paid)*100)/100:Math.round(((Number(x.gross)||0)-ariPaid(x))*100)/100,note:'sevDesk 本期导出里没有：核实发票号/日期，可能录错号'});}
   const order={'金额差异':0,'状态差异':1,'其他差异':2,'仅 sevDesk':3,'仅平台':4};rows.sort(function(a,b){return (order[a.kind]-order[b.kind])||String(a.no).localeCompare(String(b.no));});
-  const sumS=sev.reduce(function(a,r){return a+(r.gross||0);},0),sumP=sev.reduce(function(a,r){const x=plat[reconNormNo(r.no)];return a+(x?(Number(x.gross)||0):0);},0);
+  const sumS=sev.reduce(function(a,r){return a+(r.gross||0);},0),sumP=sev.reduce(function(a,r){const P=plat[reconNormNo(r.no)];return a+(P?P.gross:0);},0);
   return {range:[d0,d1],sevCount:sev.length,same:same,rows:rows,sevGross:Math.round(sumS*100)/100,platGross:Math.round(sumP*100)/100,counts:rows.reduce(function(m,r){m[r.kind]=(m[r.kind]||0)+1;return m;},{})};
 }
 window.arReconcile=arReconcile;window.reconParseCsv=reconParseCsv;window.reconNum=reconNum;
@@ -5474,7 +5484,7 @@ function ordArchiveHTML(o){
   const logRows=(o.log||[]).map(l=>'<tr><td>'+new Date(l.t).toLocaleString('zh-CN')+'</td><td>'+esc2(l.by||'')+'</td><td>'+esc2(l.txt||'')+'</td></tr>').join('');
   const cmtRows=(o.comments||[]).map(c=>'<tr><td>'+new Date(c.time).toLocaleString('zh-CN')+'</td><td>'+esc2(c.author||'')+'</td><td>'+esc2(c.text||'')+'</td></tr>').join('');
   const ars=ariItems.filter(x=>!x.deleted&&x.orderNo===o.orderNo);
-  const arRows=ars.map(x=>'<tr><td>'+esc2(x.invNo||'（待开票）')+'</td><td>'+esc2(x.invDate||'')+'</td><td>'+(x.gross!=null?fmt(x.gross):'—')+' '+esc2(x.currency||'EUR')+'</td><td>'+esc2(ARI_LABEL[ariState(x)]||'')+'</td></tr>').join('');
+  const arRows=ars.map(x=>'<tr><td>'+esc2(x.invNo||'（待开票）')+'</td><td>'+esc2(x.invDate||'')+'</td><td>'+(x.gross!=null?fmt(x.gross):'—')+' '+esc2(x.currency||'EUR')+'</td><td>'+esc2(ariLabelOf(x)||'')+'</td></tr>').join('');
   const aps=apItems.filter(x=>!x.deleted&&x.orderNo===o.orderNo);
   const apRows=aps.map(x=>'<tr><td>'+esc2(x.supplier||'')+'</td><td>'+esc2(x.invNo||x.genNo||'')+'</td><td>'+(x.amount?fmt(x.amount):'—')+' '+esc2(x.currency||'')+'</td><td>'+(x.amount?(apState(x)==='paid'?'已付清':apState(x)==='overdue'?'已逾期':'未付清'):'待录入')+'</td></tr>').join('');
   const pays=ordArLinked(o);
@@ -5739,15 +5749,16 @@ function rcBigRowsCompute(){
     }else if(net){rowsOf.push({name:'（未分服务项）',en:'',qty:1,amt:net});}
     const isSt=!!x.storno||(!!x.cancelledBy&&(Number(x.gross)||0)<0);
     const invNoOut=(x.invNo||'')+(isSt?'冲销发票':'');
-    let stOrig='';
+    let stOrigId='';let stOrig='';
     if(isSt){
-      let og=ariItems.find(function(a){return !a.deleted&&a.cancelledBy===x.invNo;});
+      let og=x.stornoOf?ariItems.find(function(a){return a.id===x.stornoOf;}):null;
+      if(!og)og=ariItems.find(function(a){return !a.deleted&&a.cancelledBy===x.invNo;});
       if(!og){const m=String(x.note||'').match(/原发票\s*([A-Za-z0-9\-\/]+)/);if(m)og=ariItems.find(function(a){return !a.deleted&&a.invNo===m[1];});}
       if(!og){const g=Math.abs(Number(x.gross)||0);og=ariItems.find(function(a){return !a.deleted&&a!==x&&!a.storno&&(Number(a.gross)||0)>0&&a.orderNo===x.orderNo&&Math.abs((Number(a.gross)||0)-g)<=0.005;});}
-      stOrig=og?(og.invNo||''):'';
+      stOrig=og?(og.invNo||''):'';stOrigId=og&&og.mergeInv?og.id:'';
     }
     for(const r of rowsOf)incAll.push({id:x.id,invNo:invNoOut,invDate:String(x.invDate||'').slice(0,10),
-      cust:x.customer||'',ord:x.orderNo||'',name:r.name,en:r.en,qty:r.qty,amt:r.amt,st:isSt,stOrig:stOrig,
+      cust:x.customer||'',ord:x.orderNo||'',name:r.name,en:r.en,qty:r.qty,amt:r.amt,st:isSt,stOrig:stOrig,stOrigId:stOrigId,
       cost:0,aps:'',sups:'',tier:'',refs:[],_aps:[],_apList:[],_sups:[],_tiers:{},_byAp:{},_byApTot:{}});
   }
   incAll.sort(function(a,b){return a.invDate<b.invDate?-1:a.invDate>b.invDate?1:String(a.invNo).localeCompare(String(b.invNo));});
@@ -5801,9 +5812,10 @@ function rcBigRowsCompute(){
 
   for(const r of incAll){
     if(!r.st)continue;
-    let src=r.stOrig?incAll.find(function(o){return !o.st&&o.invNo===r.stOrig&&o.name===r.name;}):null;
+    const _og=function(o){return r.stOrigId?o.id===r.stOrigId:o.invNo===r.stOrig;};
+    let src=r.stOrig?incAll.find(function(o){return !o.st&&_og(o)&&o.name===r.name;}):null;
 
-    if(!src&&r.stOrig){const origRows=incAll.filter(function(o){return !o.st&&o.invNo===r.stOrig;});const mine=incAll.filter(function(o){return o.id===r.id;});
+    if(!src&&r.stOrig){const origRows=incAll.filter(function(o){return !o.st&&_og(o);});const mine=incAll.filter(function(o){return o.id===r.id;});
       if(origRows.length&&mine.length===1){
         r.cost=-Math.round(origRows.reduce(function(a,o){return a+o.cost;},0)*100)/100;
         r._apList=[];r.refs=[];r._sups=[];
@@ -6543,7 +6555,7 @@ function brSupplierHit(sup,cp){const a=bankNorm(sup),b=bankNorm(cp);if(!a||!b)re
 function brCandidates(tx,q){
   const isIn=tx.amount>0;q=String(q||'').trim();const qn=bankNorm(q);const rows=[];let party='';
   if(isIn){
-    for(const x of ariItems){if(x.deleted||!x.invNo)continue;const st=ariState(x);if(st==='paid'||st==='storno')continue;if((Number(x.gross)||0)<=0)continue;
+    for(const x of ariItems){if(x.deleted||!x.invNo)continue;const st=ariState(x);if(st==='paid'||st==='storno'||x.storno||x.cancelledBy)continue;if(Math.abs(Number(x.gross)||0)<0.005)continue;
       const hit=qn?(bankNorm(x.customer).includes(qn)||bankNorm(x.invNo).includes(qn)||bankNorm(x.orderNo).includes(qn)):bankPayerIsCustomer(tx.cpName,x.customer);
       if(!hit)continue;rows.push({id:x.id,no:x.invNo,party:x.customer||'',date:x.invDate||'',ord:x.orderNo||'',amount:Number(x.gross)||0,open:brR2((Number(x.gross)||0)-ariPaid(x)),due:x.due||''});}
   }else{
@@ -8041,7 +8053,7 @@ function healthCalc(){
 
   try{const m={};for(const o of ordItems){if(o.deleted||!o.orderNo)continue;(m[o.orderNo]=m[o.orderNo]||[]).push(o);}const dups=Object.keys(m).filter(k=>m[k].length>1);add('ordDupNo','成单号重复',dups.length,'bad',dups.length?('重复：'+dups.slice(0,5).join('、')+'。请在订单详情「编辑」改号或删除其中一张；慢链路端新建前先刷新'):'','ord');}catch(e){}
 
-  try{const m={};for(const x of ariItems){if(x.deleted||!x.invNo||x.storno||x.cancelledBy)continue;(m[x.invNo]=m[x.invNo]||[]).push(x);}const d=Object.keys(m).filter(function(k){return m[k].length>1;});add('ariDupNo','应收发票号重复',d.length,'bad',d.length?('重复：'+d.slice(0,6).join('、')+(d.length>6?' 等':'')+'。系统设置「🧹 清理重复发票」可预览清理'):'','ari');}catch(e){}
+  try{const m={};for(const x of ariItems){if(x.deleted||!x.invNo||x.storno||x.cancelledBy)continue;(m[x.invNo]=m[x.invNo]||[]).push(x);}const d=Object.keys(m).filter(function(k){return m[k].length>1&&new Set(m[k].map(function(x){return x.mergeInv&&x.mergeInv.id?x.mergeInv.id:x.id;})).size>1;});add('ariDupNo','应收发票号重复',d.length,'bad',d.length?('重复：'+d.slice(0,6).join('、')+(d.length>6?' 等':'')+'。系统设置「🧹 清理重复发票」可预览清理'):'','ari');}catch(e){}
   try{const S=[];for(const t of (typeof bankItems!=='undefined'?bankItems:[])){if(t.deleted||t.status!=='confirmed'||!t.match||t.match.kind!=='ar'||!(t.amount>0))continue;const got=payments.filter(function(p){return !p.deleted&&p.bankTx===t.id;}).reduce(function(a,p){return a+(Number(p.amount)||0);},0);if(got>=t.amount-0.01)continue;const lo=(t.match.refs||[]).filter(function(r){return r.linkOnly||r.unalloc;});if(!lo.length)continue;const open=lo.some(function(r){const x=ariItems.find(function(i){return i.id===r.id&&!i.deleted;});return x&&!x.storno&&!x.cancelledBy&&ariState(x)!=='paid';}); if(open)S.push(t);}
     add('bankArShort','银行进款已确认但到账少记',S.length,'bad',S.length?(S.slice(0,5).map(function(t){return t.date+' '+(t.cpName||'')+' '+fmt(t.amount);}).join('；')+' —— 关联发票显示未付清，但这笔流水生成的到账小于流水金额；请在银行页撤回后重新确认'):'','bank');}catch(e){}
 
@@ -10298,7 +10310,10 @@ function ordMergeRemote(remote){
       }
     }
     if(l.svc)l.svc=l.svc.filter(s=>!sdel.has(s.sid));
-    if(r.inv&&!l.inv)l.inv=r.inv;
+
+    if((r.invClearedAt||0)>(l.invClearedAt||0))l.invClearedAt=r.invClearedAt;
+    if(r.inv&&!l.inv&&!((l.invClearedAt||0)>=(Number(r.inv.time)||0)))l.inv=r.inv;
+    if(l.inv&&(l.invClearedAt||0)>0&&(l.invClearedAt||0)>=(Number(l.inv.time)||0))l.inv=null;
     if(r.selectedQuoteId&&!l.selectedQuoteId)l.selectedQuoteId=r.selectedQuoteId;
     if(r.quoteConfirmed&&!l.quoteConfirmed)l.quoteConfirmed=r.quoteConfirmed;
     const qaHave=new Set((l.qArch||[]).map(f=>f.fid));
@@ -11493,7 +11508,7 @@ function ordDetail(o){
     (cli&&(cli.contact||cli.email)?'<dt>客户联系人</dt><dd>'+esc(cli.contact||'')+(cli.email?' · '+esc(cli.email):'')+'</dd>':'')+
     (o.salePrice?'<dt>客户售价</dt><dd style="font-family:var(--font-num)">'+fmt(o.salePrice)+' '+esc(o.saleCur||'EUR')+(o.quoteConfirmed?'　<span style="color:var(--ok);font-weight:700">✓ 客户已确认</span>':'')+'</dd>':'')+
     (q?'<dt>选定供应商</dt><dd>'+esc(q.supplier)+' · <span style="font-family:var(--font-num)">'+fmt(q.price)+' '+esc(q.cur||'EUR')+'</span></dd>':'')+
-    (o.inv?'<dt>开票信息</dt><dd style="font-family:var(--font-num)">'+esc(o.inv.no)+' · '+esc(o.inv.date)+' · 净 '+fmt(o.inv.amount)+(o.inv.gross?'／含税 '+fmt(o.inv.gross):'')+' '+esc(o.inv.cur||'EUR')+'<span style="font-family:var(--font-body);color:var(--ink-soft)"> · '+esc(o.inv.by||'')+'</span></dd>':'')+
+    (o.inv?'<dt>开票信息</dt><dd style="font-family:var(--font-num)">'+esc(o.inv.no)+' · '+esc(o.inv.date)+' · 净 '+fmt(o.inv.amount)+(o.inv.gross?'／含税 '+fmt(o.inv.gross):'')+' '+esc(o.inv.cur||'EUR')+(o.inv.merged&&o.inv.merged.n?'<span style="font-family:var(--font-body);color:var(--info,#2f6f9f)"> · <span>合并发票</span>：<span>共</span> '+o.inv.merged.n+' <span>单</span>，<span>整张</span> '+fmt(o.inv.merged.total||0)+'</span>':'')+'<span style="font-family:var(--font-body);color:var(--ink-soft)"> · '+esc(o.inv.by||'')+'</span></dd>':'')+
     '</dl>';
   left.appendChild(info);
 
@@ -12010,7 +12025,7 @@ function ordDetail(o){
         (booked===ar.length?'<span class="link-chip" style="background:var(--pine);color:#fff">全部已清</span>':booked?'<span class="link-chip" style="background:var(--warn-bg);color:var(--warn)">'+booked+'/'+ar.length+' 已清</span>':'<span class="link-chip" style="background:var(--warn-bg);color:var(--warn)">待Booking</span>')+'</div>';
   }else lh+='<div style="font-size:12.5px;color:var(--ink-soft)">应收：暂无关联到账</div>';
   if(ariRel.length){
-    lh+='<div style="margin-top:4px">发票：'+ariRel.map(x=>'<span class="link-chip lk-ari" style="background:#FBF3E2;color:var(--brass);cursor:pointer;text-decoration:underline;text-underline-offset:2px;font-family:var(--font-num)" title="跳转到 应收发票">'+esc(x.invNo)+' · '+(ARI_LABEL[ariState(x)]||'')+' ↗</span>').join('')+'</div>';
+    lh+='<div style="margin-top:4px">发票：'+ariRel.map(x=>'<span class="link-chip lk-ari" style="background:#FBF3E2;color:var(--brass);cursor:pointer;text-decoration:underline;text-underline-offset:2px;font-family:var(--font-num)" title="跳转到 应收发票">'+esc(x.invNo)+' · '+(ariLabelOf(x)||'')+' ↗</span>').join('')+'</div>';
   }
   if(ap.length){
     const paid=ap.every(x=>apState(x)==='paid');
@@ -12449,8 +12464,10 @@ function dunLetterBuild(customer){
   let sum=0,cur='EUR',trs='';
   if(invs.length){
     cur=invs[0].currency||'EUR';
-    trs=invs.map(x=>{
-      const rest=(Number(x.gross)||0)-ariPaid(x);
+    const _g=[];const _gm=new Map();
+    for(const x of invs){const k=x.invNo+'@'+(x.currency||'EUR');let e=_gm.get(k);if(!e){e={x:x,rest:0};_gm.set(k,e);_g.push(e);}e.rest+=(Number(x.gross)||0)-ariPaid(x);}
+    trs=_g.map(e=>{
+      const x=e.x,rest=Math.round(e.rest*100)/100;
       sum+=rest;
       return '<tr><td>'+esc(x.invNo)+'</td><td>'+esc(x.invDate||'')+' → '+esc(x.due||'')+'</td><td style="text-align:right">'+fmt(rest)+' '+esc(x.currency||'EUR')+'</td></tr>';
     }).join('');
@@ -12848,7 +12865,7 @@ function renderBASE(){
   $('baseStSup').innerHTML=meta.suppliers.length+'<span class="s-unit"> 家</span>';
   $('baseStSvc').innerHTML=meta.svcLib.length+'<span class="s-unit"> 项</span>';
   const box=$('baseCards');box.innerHTML='';
-  box.appendChild(baseCard('👥 客户档案','clients',[{k:'contact',l:'联系人'},{k:'email',l:'邮箱'},{k:'vat',l:'VAT号'},{k:'country',l:'国家'},{k:'short',l:'简称（表格显示用，悬停看全名）'},{k:'bankNames',l:'银行付款户名（多个用 / 分隔；代付公司也填这里，确认流水时会自动学习）'},{k:'addr',l:'地址(用 / 分隔·斜杠两侧留空格)'},{k:'prepaid',l:'预充值客户（填 是 开启，留空关闭）'}]));
+  box.appendChild(baseCard('👥 客户档案','clients',[{k:'contact',l:'联系人'},{k:'email',l:'邮箱'},{k:'vat',l:'VAT号'},{k:'country',l:'国家'},{k:'short',l:'简称（表格显示用，悬停看全名）'},{k:'bankNames',l:'银行付款户名（多个用 / 分隔；代付公司也填这里，确认流水时会自动学习）'},{k:'addr',l:'地址(用 / 分隔·斜杠两侧留空格)'},{k:'prepaid',l:'预充值客户（填 是 开启，留空关闭）'},{k:'mergeBill',l:'合并开票客户（填 是 开启，留空关闭；待开票上会提示用「合并开票」）'}]));
   box.appendChild(baseCard('🚚 供应商档案','suppliers',[{k:'contact',l:'联系人'},{k:'email',l:'邮箱'},{k:'vat',l:'VAT号'},{k:'iban',l:'IBAN'},{k:'addr',l:'地址(用 / 分隔·斜杠两侧留空格)'}]));
   box.appendChild(baseCard('🏷️ 服务项目库','svcLib',[{k:'en',l:'英文名称'},{k:'cat',l:'分类'}]));
   const tip=document.createElement('div');
@@ -13161,7 +13178,8 @@ function ariAllocMap(){
       const x=byNo.get(t);
       if(!x){diag.push({t:t,st:'nf'});continue;}
       if(x.currency!==p.currency){diag.push({t:t,st:'cur',v:x.currency});continue;}
-      if(sameCust(x)){hit.set(x.id,x);diag.push({t:t,st:'ok',v:x.invNo});}
+      if(sameCust(x)){hit.set(x.id,x);diag.push({t:t,st:'ok',v:x.invNo});
+        if(x.mergeInv&&x.mergeInv.id){for(const y of ariItems){if(y!==x&&!y.deleted&&y.mergeInv&&y.mergeInv.id===x.mergeInv.id&&y.currency===p.currency&&sameCust(y))hit.set(y.id,y);}} }
       else{xref.add(p.id);diag.push({t:t,st:'cust',v:x.customer});}
     }
     const ordToks=String(p.orderNo||'').split(/[^0-9A-Za-z_-]+/).filter(Boolean);
@@ -13204,8 +13222,13 @@ function ariAllocMap(){
     if(M.length===1&&!(Array.isArray(p.linkIds)&&p.linkIds.length)){rec(M[0].id,amt,p.date,p.id);continue;}
     const L=M.filter(live);
     const pool=L.length?L:M;
-    pool.sort((a,b)=>((a.due||a.invDate||'')<(b.due||b.invDate||''))?-1:((a.due||a.invDate||'')>(b.due||b.invDate||''))?1:String(a.invNo).localeCompare(String(b.invNo)));
+    pool.sort((a,b)=>((a.due||a.invDate||'')<(b.due||b.invDate||''))?-1:((a.due||a.invDate||'')>(b.due||b.invDate||''))?1:(String(a.invNo).localeCompare(String(b.invNo))||((a.mergeInv&&b.mergeInv)?((a.mergeInv.i||0)-(b.mergeInv.i||0)):0)));
     let rem=amt;
+
+    const _crd=(amt>0&&!window._alcNoCredit)?pool.filter(x=>((Number(x.gross)||0)-(map[x.id]||0))<-0.005):[];
+    if(_crd.length&&pool.some(x=>((Number(x.gross)||0)-(map[x.id]||0))>0.005)){
+      for(const x of _crd){const need=Math.round(((Number(x.gross)||0)-(map[x.id]||0))*100)/100;rec(x.id,need,p.date,p.id);rem=Math.round((rem-need)*100)/100;}
+    }
     for(const x of pool){
       const g=Number(x.gross)||0, has=map[x.id]||0;
       const need=g-has;
@@ -13251,6 +13274,7 @@ function ariState(inv){
   if(settled&&(gross>=0?gross>0:true)&&(gross<0? true : paid>0||gross===0))return 'paid';
   if(gross>=0&&paid>=gross-0.005&&gross>0)return 'paid';
   if(paid&&Math.abs(paid)>0.005)return 'part';
+  if(gross<0)return 'open';
   if(inv.due){
     const t=todayStr();
     if(inv.due<t)return 'overdue';
@@ -13260,6 +13284,8 @@ function ariState(inv){
   return 'open';
 }
 const ARI_LABEL={toinv:'待开票',open:'待收款',part:'部分到账',paid:'已收讫',soon:'即将到期',overdue:'已逾期',storno:'已冲销'};
+function ariLabelOf(x,st){st=st||ariState(x);if(x&&!x.storno&&!x.cancelledBy&&(Number(x.gross)||0)<0&&st!=='toinv'&&st!=='storno')return st==='paid'?'已冲抵':(st==='part'?'部分冲抵':'待冲抵');return ARI_LABEL[st]||st;}
+window.ariLabelOf=ariLabelOf;
 const ARI_CLASS={toinv:'invoiced',open:'new',part:'part',paid:'ok',soon:'part',overdue:'bad'};
 function ariAlertUpdate(){
   const n=session?ariItems.filter(x=>!x.deleted&&(ariState(x)==='overdue'||(session.role==='finance'&&(ariState(x)==='toinv'||(x.reopenReq&&!x.reopenReq.done&&!x.cancelledBy))))).length:0;
@@ -13404,14 +13430,14 @@ function renderARI(){
       '<td style="font-family:var(--font-num);white-space:nowrap">'+esc(x.invDate||'—')+'</td>'+
       '<td style="font-family:var(--font-num)" title="'+esc(x.invNo||'')+'"><b>'+esc(x.invNo||'—')+'</b></td>'+
       '<td title="'+esc(x.customer||'')+'"><span class="p360-lnk" data-kind="cli" data-name="'+esc(x.customer||'')+'">'+esc(x.customer?cliShort(x.customer):'—')+'</span></td>'+
-      '<td style="font-family:var(--font-num)" title="'+esc(x.orderNo||'')+'">'+esc(x.orderNo||'—')+'</td>'+
+      '<td style="font-family:var(--font-num)" title="'+esc(x.orderNo||'')+'">'+esc(x.orderNo||'—')+(x.mergeInv&&x.mergeInv.n?'<div style="line-height:1;margin-top:3px"><span class="badge part" style="font-size:10px;padding:1px 6px" title="合并发票：同一发票号下共 '+x.mergeInv.n+' 单">'+(x.mergeInv.storno?'冲销 ':'')+'<span>合并</span> '+(x.mergeInv.i||'')+'/'+x.mergeInv.n+'</span></div>':'')+((st==='toinv'&&typeof cliMergeBill==='function'&&cliMergeBill(x.customer))?'<div style="line-height:1;margin-top:3px"><span class="badge part" title="本客户合并开票：请用「🧾 合并开票」和同客户其他单一起开，不要单独开" style="font-size:10px;padding:1px 6px">合并开票</span></div>':'')+'</td>'+
       '<td class="amount">'+(x.net!=null?fmt(x.net):'—')+'</td>'+
       '<td class="amount">'+(x.vat!=null?fmt(x.vat):'—')+'</td>'+
       '<td class="amount"><b>'+(x.gross!=null?fmt(x.gross):'—')+'</b><span class="cur">'+esc(x.currency)+'</span></td>'+
       '<td style="font-family:var(--font-num);white-space:nowrap">'+(x.due?esc(x.due)+' '+ariDaysTag(x):(ariState(x)==='toinv'&&x.term!=null?'<span style="color:var(--brass);font-weight:600">账期'+(x.term===0?'立即':x.term+'天')+'</span>':'—'))+'</td>'+
       '<td class="amount">'+(paid?fmt(paid):'<span class="dash">—</span>')+'</td>'+
       '<td style="font-family:var(--font-num);white-space:nowrap;font-size:12px">'+((x.settledManual&&!ariPayInfo(x).last)?'<span style="color:var(--ink-soft)">手动结清</span>':(esc(ariPayInfo(x).last)||'—'))+'</td>'+
-      '<td><span class="badge '+ARI_CLASS[st]+'">'+ARI_LABEL[st]+'</span>'+((x.reopenReq&&!x.cancelledBy)?' <span class="badge cancelled" title="业务申请冲销重开">🔁</span>':'')+((x.dunFlag&&st!=='paid')?' <span class="badge part" title="已催收 '+esc(String(x.dunFlag.at?new Date(x.dunFlag.at).toLocaleDateString('zh-CN'):''))+' · '+esc(x.dunFlag.by||'')+'" style="font-size:10.5px">📨 已催</span>':'')+'</td>'+
+      '<td><span class="badge '+ARI_CLASS[st]+'">'+ariLabelOf(x,st)+'</span>'+((x.reopenReq&&!x.cancelledBy)?' <span class="badge cancelled" title="业务申请冲销重开">🔁</span>':'')+((x.dunFlag&&st!=='paid')?' <span class="badge part" title="已催收 '+esc(String(x.dunFlag.at?new Date(x.dunFlag.at).toLocaleDateString('zh-CN'):''))+' · '+esc(x.dunFlag.by||'')+'" style="font-size:10.5px">📨 已催</span>':'')+'</td>'+
       '<td>'+(un?'<span class="cmt-new">'+un+' 条新消息</span>':'<span class="cmt-count'+((x.comments||[]).length?' has':'')+'">'+ic('chat','ic-sm')+' '+(x.comments||[]).length+'</span>')+'</td>';
     tr.onclick=()=>{if(hasSel())return;ariOpenId=ariOpenId===x.id?null:x.id;editClearDirty();if(ariOpenId)seenMark(ariOpenId);renderARI();};
     tb.appendChild(tr);
@@ -13464,6 +13490,7 @@ function ariDetail(x){
           ic('warn','ic-sm')+' 服务项合计 '+fmt(ariLineNet(x))+' 与发票净额 '+fmt(Number(x.net)||0)+' 相差 '+fmt(Math.abs(d))+'，请核对</div>';
       })()+
     '</div>':'');
+  try{const mb=(typeof ariMgBoxEl==='function')?ariMgBoxEl(x):null;if(mb)left.appendChild(mb);}catch(e){}
 
   const rc=ariReceipts(x);
   const rBox=document.createElement('div');
@@ -13509,7 +13536,8 @@ function ariDetail(x){
           if(!confirmDelete('附件「'+f.name+'」'))return;
           (x.fileDeleted=x.fileDeleted||[]).push(f.fid);
           x.files=x.files.filter(y=>y.fid!==f.fid);
-          try{if(USE_CLOUD&&rtdb)rtdb.ref(AP_FILES+'/'+f.fid).remove().catch(function(){});}catch(e2){}
+          const _shared=ariItems.some(function(y){return y!==x&&!y.deleted&&(y.files||[]).some(function(g){return g.fid===f.fid;});});
+          try{if(!_shared&&USE_CLOUD&&rtdb)rtdb.ref(AP_FILES+'/'+f.fid).remove().catch(function(){});}catch(e2){}
           try{await ariSaveAll();toast('附件已删除');renderARI();}catch(e2){toast('保存失败：'+(e2.message||''));}};
         row.appendChild(del);
       }
@@ -13587,6 +13615,7 @@ function ariDetail(x){
     act.appendChild(bE);
     const bD=document.createElement('button');bD.className='btn-sm danger';bD.textContent='删除';
     bD.onclick=async e=>{e.stopPropagation();
+      if(x.mergeInv&&x.mergeInv.n>1&&!x.deleted){toast('这是合并发票 '+(x.invNo||'')+' 的一部分，不能单独删除：录错了请在明细里「↶ 撤销合并」，开错了请「↩️ 冲销此发票」');return;}
       let _rs=null;if(delStrictNeeded('ari',x)){_rs=confirmDeleteStrict('应收发票「'+x.invNo+'」',x.invNo);if(_rs===null)return;}else if(!confirmDelete('应收发票「'+(x.invNo||'待开票存根')+'」'))return;
       x.deleted=true;auditDel(x,'应收发票',_rs);ariOpenId=null;
       try{await ariSaveAll();toast('已删除');renderARI();}catch(e2){toast('保存失败：'+(e2.message||''));}};
@@ -13772,7 +13801,10 @@ function stornoOpen(x){
   _stornoId=x.id;
   $('stornoInfo').innerHTML='原发票 <b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b> · '+esc(x.customer||'')+' · 含税 <b>'+fmt(x.gross)+' '+esc(x.currency||'EUR')+'</b>'+(x.orderNo?' · '+esc(x.orderNo):'')+
     '<br><span style="color:var(--warn)">请先在 sevdesk 完成冲销开票，再回此登记。冲销后原发票不再计入未收款。</span>'+
-    (x.reopenReq?'<br><span style="color:var(--bad);font-weight:700">🔁 业务已申请重开（'+esc(x.reopenReq.note||'')+'）— 冲销后将自动生成新的待开票。</span>':'');
+    (x.reopenReq?'<br><span style="color:var(--bad);font-weight:700">🔁 业务已申请重开（'+esc(x.reopenReq.note||'')+'）— 冲销后将自动生成新的待开票。</span>':'')+
+    ((x.mergeInv&&!x.mergeInv.storno&&typeof ariMgSibs==='function')?(function(){const S=ariMgSibs(x).filter(function(y){return !y.cancelledBy&&!y.storno;});const t=S.reduce(function(a,y){return a+(Number(y.gross)||0);},0);
+      return '<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--warn-bg)"><b>合并发票：整张一起冲销</b>（共 '+S.length+' 单：'+esc(S.map(function(y){return y.orderNo||'—';}).join('、'))+'，合计 '+fmt(t)+' '+esc(x.currency||'EUR')+'）'+
+        '<label style="display:flex;gap:6px;align-items:flex-start;margin-top:6px;font-size:12.5px"><input type="checkbox" id="stornoMgReopen" checked style="margin-top:2px"><span>为这些订单生成新的待开票（之后可以再合并开票）</span></label></div>';})():'');
   $('stornoNo').value='';$('stornoDate').value=todayStr();$('stornoNote').value='';
   $('stornoErr').style.display='none';
   $('stornoOverlay').classList.add('open');
@@ -13786,6 +13818,15 @@ $('stornoOk').onclick=async function(){
   const stNo=$('stornoNo').value.trim(), stDate=$('stornoDate').value;
   if(!stNo||!stDate){err.textContent='冲销发票号与日期必填。';err.style.display='block';return;}
   if(ariItems.some(i=>!i.deleted&&i.invNo===stNo)){err.textContent='该冲销发票号已存在，请检查。';err.style.display='block';return;}
+  if(x.mergeInv&&!x.mergeInv.storno&&typeof ariMgStorno==='function'){
+    const _n=ariMgSibs(x).filter(function(y){return !y.cancelledBy&&!y.storno;}).length;
+    if(!confirm('确认整张冲销合并发票 '+x.invNo+'（共 '+_n+' 单）？\n将生成冲销记录 '+stNo+'，原发票各行转「已冲销」。'))return;
+    const btn=$('stornoOk');btn.disabled=true;
+    try{const ck=$('stornoMgReopen');const r=await ariMgStorno(x,stNo,stDate,$('stornoNote').value.trim(),!!(ck&&ck.checked));
+      $('stornoOverlay').classList.remove('open');toast('已冲销：'+x.invNo+' → '+stNo+'（'+r.n+' 单'+(r.reopened?'，已生成 '+r.reopened+' 张新的待开票':'')+'）');renderARI();ariAlertUpdate();try{renderORD();}catch(e){}}
+    catch(e){err.textContent='保存失败：'+(e.message||'');err.style.display='block';}
+    btn.disabled=false;return;
+  }
   if(!confirm('确认冲销发票 '+x.invNo+'？\n将生成负额冲销记录 '+stNo+'，原发票转「已冲销」。'))return;
   const btn=$('stornoOk');btn.disabled=true;
   try{
@@ -14061,6 +14102,7 @@ function ariOpenEdit(x){
 
   const lb=$('aiLinesBox');
   let lh='';
+  if(x&&!x.invNo&&typeof cliMergeBill==='function'&&cliMergeBill(x.customer))lh+='<div style="font-size:12.5px;color:var(--brass);font-weight:700;margin-bottom:8px;padding:6px 10px;border:1.5px solid var(--brass);border-radius:8px">本客户是合并开票客户：一般应在应收工具栏点「🧾 合并开票」和同客户其他单一起开。确实要单独开票再继续。</div>';
   if(x&&x.extra&&x.note)lh='<div style="font-size:12.5px;color:var(--bad);font-weight:700;margin-bottom:8px;padding:6px 10px;border:1.5px solid var(--bad);border-radius:8px;background:#FDF2F0">'+esc(x.note)+'</div>'+lh;
 
   const _preNet=(x&&x.net==null&&_aiRevLines.length)?ariLineNet({lines:_aiRevLines.map(function(l){return {qty:l.qty,unit:l.price,disc:l.disc,pm:l.pm,rate:l.rate};})}):null;
@@ -14087,7 +14129,9 @@ async function ariSaveEdit(){
   const net=parseFloat($('aiNet').value);
   if(!cust||!no||!d||isNaN(net)||net===0){err.textContent=!cust?'请选择客户；新客户请先到「基础资料 → 客户档案」录入后再开票登记。':'请完整填写：客户、发票号、发票日期、不含税金额（非零）。';err.style.display='block';return;}
   const _nn=String(no).replace(/\s+/g,'').toLowerCase();
-  const dup=ariItems.find(x=>!x.deleted&&x.invNo&&String(x.invNo).replace(/\s+/g,'').toLowerCase()===_nn&&x.id!==ariEditingId);
+  const _ed=ariEditingId?ariItems.find(y=>y.id===ariEditingId):null;
+  if(_ed&&_ed.mergeInv&&_ed.invNo&&(cust!==_ed.customer||$('aiCur').value!==(_ed.currency||'EUR'))){err.textContent='合并发票的客户和币种不能单独修改；录错了请在明细里「↶ 撤销合并」后重新合并。';err.style.display='block';return;}
+  const dup=ariItems.find(x=>!x.deleted&&x.invNo&&String(x.invNo).replace(/\s+/g,'').toLowerCase()===_nn&&x.id!==ariEditingId&&!(_ed&&_ed.mergeInv&&x.mergeInv&&x.mergeInv.id===_ed.mergeInv.id));
   if(dup){err.textContent='发票号已存在：'+(dup.customer||'—')+' · '+(dup.invDate||'—')+' · '+fmt(dup.gross||0)+' '+(dup.currency||'EUR')+'（自家发票号全局唯一，不可重复登记；如需补附件请到该记录追加）';err.style.display='block';return;}
   const c=ariCalcShow();
 
@@ -14154,7 +14198,8 @@ async function ariSaveEdit(){
         text:wasToinv?('已在开票系统开出发票 '+no+'（含税 '+fmt(c.gross)+' '+$('aiCur').value+'，到期 '+c.due+'）'+(fileMeta?'，发票 PDF 已上传，请业务下载发送客户。':'。')):'✎ 财务修改发票信息。',time:Date.now()});
       if(_ariNetOverridePending){x.netOverride=_ariNetOverridePending;x.comments.push({author:session.name,role:'finance',text:'⚠ 财务确认以 sevdesk 实开金额为准：净额 '+fmt(_ariNetOverridePending.net)+'，服务项合计 '+fmt(_ariNetOverridePending.lineNet)+'，相差 '+fmt(Math.abs(_ariNetOverridePending.diff))+'。原因：'+_ariNetOverridePending.reason,time:Date.now()});}
       savedRec=x;
-      await ariSaveAll();toast(wasToinv?'开票信息已录入':'发票已更新');
+      let _mgN=0;try{if(x.mergeInv&&typeof ariMgSyncHeader==='function'){_mgN=ariMgSyncHeader(x);if(_mgN)x.comments.push({author:session.name,role:'finance',text:'合并发票：发票号 / 日期 / 账期已同步到同组其他 '+_mgN+' 单。',time:Date.now()});}}catch(e){}
+      await ariSaveAll();if(_mgN){try{await ordSave();}catch(e){}}toast(wasToinv?'开票信息已录入':'发票已更新');
       try{clearTimeout(window._acT);window._acT=setTimeout(ordAutoClose,700);}catch(e){}
     }else{
       savedRec=Object.assign({
@@ -14203,7 +14248,7 @@ async function ariExport(){
   const head=['发票日期','发票号','客户','IMG成单号','不含税','税率%','税额','含税金额','币种','账期(天)','到期日','已到账','未收','状态','备注'];
   const rows=list.map(x=>{
     const paid=ariPaid(x);
-    return [x.invDate||'',x.invNo||'',x.customer||'',x.orderNo||'',x.net,x.vatRate??'',x.vat,x.gross,x.currency,x.term??'',x.due||'',paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,ARI_LABEL[ariState(x)],x.note||''];
+    return [x.invDate||'',x.invNo||'',x.customer||'',x.orderNo||'',x.net,x.vatRate??'',x.vat,x.gross,x.currency,x.term??'',x.due||'',paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,ariLabelOf(x),x.note||''];
   });
   try{
     await ensureXLSX();
@@ -14269,9 +14314,11 @@ function dunCands(){
     const st=ariState(x);
     if(st==='paid'||st==='storno')continue;
     const rest=(Number(x.gross)||0)-ariPaid(x);
-    const e=m.get(x.customer)||{n:0,sum:0,over:0};
-    e.n++;if(x.currency==='EUR')e.sum+=rest;
-    if(st==='overdue')e.over++;
+    const e=m.get(x.customer)||{n:0,sum:0,over:0,_nos:new Set(),_ov:new Set()};
+    if(!e._nos)e._nos=new Set();if(!e._ov)e._ov=new Set();
+    if(!e._nos.has(x.invNo)){e._nos.add(x.invNo);e.n++;}
+    if(x.currency==='EUR')e.sum+=rest;
+    if(st==='overdue'&&!e._ov.has(x.invNo)){e._ov.add(x.invNo);e.over++;}
     m.set(x.customer,e);
   }
 
@@ -14652,7 +14699,7 @@ async function mrExport(){
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(xlT(oh)),trStr('订单明细'));
     const ah=[['发票号','客户','发票日期','净额','税额','含税','到期','已到账','状态']];
     for(const x of ariItems.filter(x=>!x.deleted&&x.invNo&&(x.invDate||'').slice(0,7)===m))
-      ah.push([x.invNo,x.customer,x.invDate,x.net,x.vat,x.gross,x.due||'',ariPaid(x),ARI_LABEL[ariState(x)]]);
+      ah.push([x.invNo,x.customer,x.invDate,x.net,x.vat,x.gross,x.due||'',ariPaid(x),ariLabelOf(x)]);
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(xlT(ah)),trStr('应收发票'));
     const ph=[['供应商','发票号','发票日期','金额','到期','状态','IMG成单号']];
     for(const x of apItems.filter(x=>!x.deleted&&x.amount&&(x.invDate||'').slice(0,7)===m))
@@ -15007,6 +15054,7 @@ async function ariTaxFix(id,rate,reason,alsoOrder){
   for(const l of (x.linesLocked||[]))l.vat=r;for(const l of (x.lines||[]))l.vat=r;
   x.vatRate=r;x.vat=nv;x.gross=ng;x.vatBreak=null;x.vatMixed=false;x._up=Date.now();
   x.rateFix={from:old.rate,to:r,by:session.name,at:Date.now(),reason:reason};
+  try{if(x.mergeInv&&typeof ariMgRetotal==='function')ariMgRetotal(x);}catch(e){}
   (x.comments=x.comments||[]).push({author:session.name,role:'finance',text:'％ 更正税率：'+old.rate+'% → '+r+'%，税额 '+fmt(old.vat)+' → '+fmt(nv)+'，含税 '+fmt(old.gross)+' → '+fmt(ng)+' '+(x.currency||'EUR')+'；净额 '+fmt(net)+' 不变。原因：'+reason,time:Date.now()});
   let ordNote='';
   try{const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===x.orderNo;});
@@ -15058,6 +15106,373 @@ if($('ariReconBtn'))$('ariReconBtn').onclick=function(){try{arReconOpen();}catch
 
 outboxRegister(ARI_PATH,'应收发票',async function(){const ok=await v2ReadMergeDelta(ARI_PATH,ariMerge);if(!ok)throw new Error(cloudReadFailMsg());const j=JSON.stringify(ariItems);await store.set(ARI_KEY,j);await v2Write(ARI_PATH,ariItems,'应收发票');try{if(session)renderARI();}catch(e){}});
 window.ariItemsGet=function(){return ariItems;};window.ariState=function(x){return ariState(x);};
+
+function cliMergeBill(name){const c=(meta.clients||[]).find(function(x){return x.name===name;});const v=c&&c.mergeBill;return v===true||v==='true'||v==='是'||v==='y'||v==='Y'||v==='ja'||v==='yes';}
+const _mgR2=function(v){return Math.round((Number(v)||0)*100)/100;};
+function ariMgSibs(x){
+  if(!x)return [];
+  if(!x.mergeInv||!x.mergeInv.id)return [x];
+  const id=x.mergeInv.id;
+  return ariItems.filter(function(y){return !y.deleted&&y.mergeInv&&y.mergeInv.id===id;}).sort(function(a,b){return (a.mergeInv.i||0)-(b.mergeInv.i||0);});
+}
+
+function ariMgLines(x){
+  const src=(x&&x.linesLocked&&x.linesLocked.length)?x.linesLocked:((x&&x.lines)||[]);
+  return src.map(function(l){
+    const unitIsPrice=(typeof l.unit==='number');
+    const price=unitIsPrice?l.unit:(l.price!=null?Number(l.price):0);
+    return {name:l.name||'',en:l.en||'',qty:(l.qty==null||l.qty==='')?1:l.qty,price:isFinite(price)?Number(price):0,
+      vat:CO.vat?((l.vat==null||l.vat==='')?VAT_DEF:Number(l.vat)||0):0,disc:Number(l.disc)||0,
+      pm:(l.pm==='rate'?'rate':undefined),rate:(l.pm==='rate'?(Number(l.rate)||0):undefined),cur:l.cur||'',note:l.note||''};
+  }).filter(function(l){return (l.name||'').trim()&&(Number(l.price)||0)!==0;});
+}
+function ariMgStubWhy(x){
+  if(!x||x.deleted)return '记录不存在';
+  if(x.invNo)return '已开票';
+  if(x.cancelledBy||x.storno)return '已冲销';
+  if(x.extra)return '追加开票或冲销重开的待开票，请单独登记';
+  const L=ariMgLines(x);
+  if(!L.length)return '没有服务明细，请单独登记';
+  if(L.some(function(l){return l.cur&&l.cur!==(x.currency||'EUR');}))return '明细里有其他币种，请单独登记';
+  return '';
+}
+function ariMgPart(x,net){
+  const L=ariMgLines(x);const lt=ariLinesTax(L);const ln=lt.net;
+  let n=(net==null||net==='')?ln:_mgR2(net);
+  if(!isFinite(n))n=ln;
+  const edited=Math.abs(n-ln)>0.005;
+  let vat,rate,br=null,mixed=false;
+  if(!edited){vat=lt.vat;br=lt.breakdown;mixed=lt.mixed;rate=lt.rates.length===1?lt.rates[0]:(lt.rates.length?(CO.vat?(x.vatRate!=null?Number(x.vatRate):VAT_DEF):0):0);}
+  else{
+    if(lt.mixed)return {err:'这张单的明细有多种税率，不能改净额'};
+    rate=lt.rates.length?lt.rates[0]:(CO.vat?(x.vatRate!=null?Number(x.vatRate):VAT_DEF):0);
+    vat=Math.round(n*rate)/100;
+  }
+  return {net:n,lineNet:ln,vat:_mgR2(vat),gross:_mgR2(n+vat),vatRate:rate,vatBreak:br,vatMixed:mixed,edited:edited};
+}
+function _mgDue(d,term){if(!d)return '';const dd=new Date(d);dd.setDate(dd.getDate()+(parseInt(term,10)||0));const z=function(n){return String(n).padStart(2,'0');};return dd.getFullYear()+'-'+z(dd.getMonth()+1)+'-'+z(dd.getDate());}
+
+function ariMgPlan(ids,o){
+  o=o||{};
+  if(!(session&&session.role==='finance')||isRO())return {err:'只有财务可以合并开票'};
+  const xs=(ids||[]).map(function(id){return ariItems.find(function(y){return y.id===id;});}).filter(Boolean);
+  if(xs.length<2)return {err:'请至少选择 2 张待开票'};
+  for(const x of xs){const w=ariMgStubWhy(x);if(w)return {err:(x.orderNo||'—')+'：'+w};}
+  const cust=xs[0].customer,cur=xs[0].currency||'EUR';
+  if(xs.some(function(x){return x.customer!==cust;}))return {err:'只能合并同一客户的单'};
+  if(xs.some(function(x){return (x.currency||'EUR')!==cur;}))return {err:'只能合并同一币种的单'};
+  const no=String(o.invNo||'').trim().replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,'');
+  if(!no)return {err:'请填写发票号'};
+  const nn=no.replace(/\s+/g,'').toLowerCase();
+  const dup=ariItems.find(function(y){return !y.deleted&&y.invNo&&String(y.invNo).replace(/\s+/g,'').toLowerCase()===nn;});
+  if(dup)return {err:'发票号已存在：'+(dup.customer||'—')+' · '+(dup.invDate||'—')+' · '+fmt(dup.gross||0)+' '+(dup.currency||'EUR')};
+  if(!o.invDate)return {err:'请填写发票日期'};
+  const term=parseInt(o.term,10);if(!(term>=0))return {err:'请填写账期'};
+  const parts=[];
+  for(const x of xs){const p=ariMgPart(x,o.nets?o.nets[x.id]:null);if(p.err)return {err:(x.orderNo||'—')+'：'+p.err};if(p.net<=0)return {err:(x.orderNo||'—')+'：净额必须大于 0'};parts.push(Object.assign({x:x},p));}
+  parts.sort(function(a,b){return String(a.x.orderNo||'').localeCompare(String(b.x.orderNo||''));});
+  const reason=String(o.reason||'').trim();
+  if(parts.some(function(p){return p.edited;})&&!reason)return {err:'有单的净额与服务明细合计不一致，请填写原因'};
+  const sum=_mgR2(parts.reduce(function(a,p){return a+p.gross;},0));
+  const total=(o.total===''||o.total==null)?NaN:_mgR2(o.total);
+  if(!isFinite(total))return {err:'请填写发票实际总额'};
+  const diff=_mgR2(total-sum);
+  let adjIdx=-1;
+  if(Math.abs(diff)>0.005){
+    for(let i=parts.length-1;i>=0;i--){if(Math.abs(parts[i].vat)>0.005){adjIdx=i;break;}}
+    if(Math.abs(diff)>0.05||adjIdx<0)return {err:'发票实际总额 '+fmt(total)+' 与各单合计 '+fmt(sum)+' 相差 '+fmt(Math.abs(diff))+'，请核对各单净额',sum:sum};
+    const p=parts[adjIdx];p.vat=_mgR2(p.vat+diff);p.gross=_mgR2(p.net+p.vat);p.adj=diff;
+  }
+  return {no:no,cust:cust,cur:cur,invDate:o.invDate,term:term,due:_mgDue(o.invDate,term),parts:parts,total:total,sum:sum,diff:diff,adjIdx:adjIdx,reason:reason};
+}
+async function ariMgApply(plan,fileMeta){
+  if(!plan||plan.err)throw new Error(plan&&plan.err||'无效');
+  const gid='mg'+Date.now()+Math.random().toString(36).slice(2,6);
+  const n=plan.parts.length,now=Date.now(),orders=plan.parts.map(function(p){return p.x.orderNo||'';});
+  plan.parts.forEach(function(p,i){
+    const x=p.x;
+    x.invNo=plan.no;x.invDate=plan.invDate;x.term=plan.term;x.due=plan.due;
+    x.net=p.net;x.vatRate=p.vatRate;x.vat=p.vat;x.gross=p.gross;x.vatBreak=p.vatBreak;x.vatMixed=!!p.vatMixed;
+    if(!x.linesLocked&&(x.lines||[]).length){x.linesLocked=JSON.parse(JSON.stringify(x.lines));x.linesLockedAt=now;x.linesLockedBy=session.name;}
+    x.mergeInv={id:gid,i:i+1,n:n,total:plan.total,orders:orders,by:session.name,at:now,adj:p.adj||0,fid:fileMeta?fileMeta.fid:''};
+    if(p.edited)x.netOverride={net:p.net,lineNet:p.lineNet,diff:_mgR2(p.lineNet-p.net),reason:plan.reason,by:session.name,at:now};
+    if(fileMeta)(x.files=x.files||[]).push(Object.assign({},fileMeta));
+    (x.comments=x.comments||[]).push({author:session.name,role:'finance',time:now+i,
+      text:'已在开票系统开出合并发票 '+plan.no+'（共 '+n+' 单：'+orders.join('、')+'；本单含税 '+fmt(p.gross)+' '+plan.cur+'，整张发票 '+fmt(plan.total)+' '+plan.cur+'，到期 '+plan.due+'）'+(p.adj?('；含尾差调整 '+fmt(p.adj)):'')+(p.edited?('；本单净额按实开 '+fmt(p.net)+'（明细合计 '+fmt(p.lineNet)+'），原因：'+plan.reason):'')+'。'});
+    x._up=now;
+  });
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  let touched=0;
+  for(const p of plan.parts){
+    const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===p.x.orderNo;});
+    if(!o)continue;
+    o.inv={no:plan.no,date:plan.invDate,amount:p.net,vatRate:p.vatRate,gross:p.gross,cur:plan.cur,by:session.name,time:now,merged:{id:gid,n:n,total:plan.total}};
+    ordAdvance(o,7,'财务合并开票 '+plan.no);
+    ordCmt(o,'财务已开票：合并发票 '+plan.no+'（本客户共 '+n+' 单合开一张，本单含税 '+fmt(p.gross)+' '+plan.cur+'，整张 '+fmt(plan.total)+' '+plan.cur+'）'+(fileMeta?'，发票 PDF 已上传。':'。'));
+    o.up=Date.now();touched++;
+  }
+  if(touched){await ordSave();try{ordAlertUpdate();}catch(e){}}
+  try{clearTimeout(window._acT);window._acT=setTimeout(ordAutoClose,700);}catch(e){}
+  return {id:gid,n:n};
+}
+
+function ariMgRetotal(x){if(!x||!x.mergeInv)return;const S=ariMgSibs(x);const t=_mgR2(S.reduce(function(a,y){return a+(Number(y.gross)||0);},0));for(const y of S)y.mergeInv.total=t;}
+
+function ariMgSyncHeader(x){
+  if(!x||!x.mergeInv)return 0;let n=0;
+  for(const y of ariMgSibs(x)){if(y===x)continue;
+    if(y.invNo!==x.invNo||y.invDate!==x.invDate||y.term!==x.term){y.invNo=x.invNo;y.invDate=x.invDate;y.term=x.term;y.due=_mgDue(y.invDate,y.term);y._up=Date.now();n++;
+      try{const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===y.orderNo;});if(o&&o.inv&&o.inv.merged&&o.inv.merged.id===x.mergeInv.id){o.inv.no=y.invNo;o.inv.date=y.invDate;o.up=Date.now();}}catch(e){}}}
+  try{const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===x.orderNo;});if(o&&o.inv&&o.inv.merged&&o.inv.merged.id===x.mergeInv.id){o.inv.no=x.invNo;o.inv.date=x.invDate;o.inv.amount=x.net;o.inv.gross=x.gross;o.up=Date.now();}}catch(e){}
+  ariMgRetotal(x);return n;
+}
+
+function ariMgUndoWhy(x){
+  if(!x||!x.mergeInv)return '不是合并发票';
+  const S=ariMgSibs(x);
+  if(S.some(function(y){return y.cancelledBy||y.storno;}))return '已冲销，不能撤销';
+  if(S.some(function(y){return Math.abs(ariPaid(y))>0.005||y.settledManual;}))return '已有到账，不能撤销';
+  try{const ids=new Set(S.map(function(y){return y.id;}));for(const t of (typeof bankItems!=='undefined'?bankItems:[])){for(const r of ((t.match&&t.match.refs)||[]))if(r&&ids.has(r.id))return '已被银行流水关联，不能撤销';}}catch(e){}
+  return '';
+}
+async function ariMgUndo(x,reason){
+  if(!(session&&session.role==='finance')||isRO())throw new Error('只有财务可以撤销合并开票');
+  const w=ariMgUndoWhy(x);if(w)throw new Error(w);
+  reason=String(reason||'').trim();if(!reason)throw new Error('请填写撤销原因');
+  const S=ariMgSibs(x),no=x.invNo,gid=x.mergeInv.id,fid=x.mergeInv.fid||'',now=Date.now();
+  for(const y of S){
+    y.invNo='';y.invDate='';y.due='';y.net=null;y.vat=null;y.gross=null;y.vatBreak=null;y.vatMixed=false;
+    delete y.linesLocked;delete y.linesLockedAt;delete y.linesLockedBy;delete y.netOverride;delete y.mergeInv;
+    if(fid)y.files=(y.files||[]).filter(function(f){return f.fid!==fid;});
+    (y.comments=y.comments||[]).push({author:session.name,role:'finance',time:now,text:'↶ 撤销合并发票 '+no+'，退回待开票。原因：'+reason});
+    y._up=now;
+  }
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  let touched=0;
+  for(const y of S){const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===y.orderNo;});if(!o)continue;
+    if(o.inv&&o.inv.merged&&o.inv.merged.id===gid){o.inv=null;o.invClearedAt=now;if((o.step||1)===7){o.step=6;o.stepAt=now;}logAdd(o,'财务撤销合并发票 '+no+'，退回待开票（'+reason+'）');o.up=now;touched++;}}
+  if(touched){await ordSave();try{ordAlertUpdate();}catch(e){}}
+  return S.length;
+}
+
+async function ariMgStorno(x,stNo,stDate,note,reopenAll){
+  const S=ariMgSibs(x).filter(function(y){return !y.cancelledBy&&!y.storno;});
+  if(!S.length)throw new Error('没有可冲销的记录');
+  const gid='mg'+Date.now()+Math.random().toString(36).slice(2,6),n=S.length,now=Date.now();
+  const total=_mgR2(S.reduce(function(a,y){return a+(Number(y.gross)||0);},0)),orders=S.map(function(y){return y.orderNo||'';});
+  let reN=0;
+  S.forEach(function(y,i){
+    y.cancelledBy=stNo;y.note=((y.note?y.note+' · ':'')+'已冲销 → '+stNo+(note?'（'+note+'）':''));y._up=now;
+    ariItems.push({id:'ai'+now+i+Math.random().toString(36).slice(2,7),customer:y.customer,orderNo:y.orderNo||'',invNo:stNo,invDate:stDate,due:stDate,term:0,
+      net:-(Number(y.net)||0),vatRate:y.vatRate,vat:-(Number(y.vat)||0),gross:-(Number(y.gross)||0),currency:y.currency||'EUR',storno:true,stornoOf:y.id,
+      mergeInv:{id:gid,i:i+1,n:n,total:-total,orders:orders,storno:true,of:x.mergeInv.id,by:session.name,at:now},
+      note:'冲销发票 → 原发票 '+y.invNo+'（合并发票，共 '+n+' 单）'+(note?'（'+note+'）':''),
+      fromOrder:y.fromOrder,comments:[],createdAt:now,createdBy:session&&session.name||'',_up:now});
+    if(y.reopenReq||reopenAll){
+      const o2=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===y.orderNo;});
+      ariItems.push({id:'ai'+now+'r'+i+Math.random().toString(36).slice(2,6),customer:y.customer,orderNo:y.orderNo||'',currency:y.currency||'EUR',
+        term:y.term!=null?y.term:14,vatRate:y.vatRate??VAT_DEF,refSale:o2?(typeof ordSaleRef==='function'?ordSaleRef(o2):(o2.salePrice||null)):null,
+        lines:(function(){const a=o2?ordSvcLines(o2):[];return a.length?a:JSON.parse(JSON.stringify(y.linesLocked||y.lines||[]));})(),fromOrder:true,reopenOf:y.invNo,
+        note:'🔁 合并发票 '+y.invNo+' 已冲销，待重新开票'+(y.reopenReq&&y.reopenReq.note?'：'+y.reopenReq.note:''),
+        comments:[],createdAt:now,createdBy:session&&session.name||'',_up:now});
+      if(y.reopenReq)y.reopenReq.done=true;reN++;
+    }
+  });
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  let touched=0;
+  for(const y of S){const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===y.orderNo;});if(!o)continue;
+    logAdd(o,'合并发票冲销：'+y.invNo+' → '+stNo);
+    ordCmt(o,'↩️ 合并发票 '+y.invNo+' 已整张冲销（冲销票 '+stNo+'）'+(note?'：'+note:'')+((y.reopenReq||reopenAll)?'。✅ 已为本单生成新的待开票。':'。如需重开请点「📣 追加开票」。'));
+    o.up=Date.now();touched++;}
+  if(touched){try{await ordSave();}catch(e){}}
+  return {n:n,reopened:reN};
+}
+
+function ariMgAoa(xs){
+  const head=['IMG成单号','负责人','订单描述','服务项','英文','数量','单价','折扣%','税率%','净额'];
+  const rows=[head];let tn=0,tv=0;
+  for(const x of xs){
+    const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===x.orderNo;});
+    const own=(typeof ariOwnerOf==='function'?ariOwnerOf(x):'')||'';
+    const desc=o?String(o.desc||'').replace(/\s+/g,' ').trim():'';
+    const L=ariMgLines(x);let sn=0,sv=0;
+    L.forEach(function(l,k){const c=aiRevCalc(l);sn+=c.net;sv+=c.vat;
+      rows.push([k===0?(x.orderNo||''):'',k===0?own:'',k===0?desc:'',l.name,l.en||'',Number(l.qty)||1,Number(l.price)||0,l.pm==='rate'?('费率 '+(l.rate||0)+'%'):(Number(l.disc)||0),c.vr,c.net]);});
+    rows.push(['','','','小计 '+(x.orderNo||''),'','','','','',_mgR2(sn)]);
+    tn+=sn;tv+=sv;
+  }
+  rows.push(['','','','净额合计','','','','','',_mgR2(tn)]);
+  if(CO.vat){rows.push(['','','','税额合计','','','','','',_mgR2(tv)]);rows.push(['','','','含税合计','','','','','',_mgR2(tn+tv)]);}
+  return rows;
+}
+function ariMgTsv(xs){return ariMgAoa(xs).map(function(r){return r.map(function(v){return String(v==null?'':v).replace(/[\t\n\r]+/g,' ');}).join('\t');}).join('\n');}
+async function ariMgCopy(xs){
+  const t=ariMgTsv(xs);
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);toast('明细已复制，可直接粘贴');return t;}}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-9999px';document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('明细已复制，可直接粘贴');}catch(e){toast('复制失败，请改用导出 Excel');}
+  return t;
+}
+async function ariMgXlsx(xs,tag){
+  const aoa=ariMgAoa(xs);
+  const name=fnT('IMG-Europe-合并开票明细-')+String((xs[0]&&xs[0].customer)||'').replace(/[\\\/:*?"<>|]/g,'_').slice(0,40)+'-'+(tag||todayStr())+'.xlsx';
+  try{await ensureXLSX();const ws=XLSX.utils.aoa_to_sheet(xlT(aoa));ws['!cols']=[{wch:13},{wch:10},{wch:28},{wch:24},{wch:22},{wch:6},{wch:10},{wch:9},{wch:7},{wch:11}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,trStr('合并开票明细'));XLSX.writeFile(wb,name);}
+  catch(e){const line=function(r){return r.map(function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}).join(',');};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+xlT(aoa).map(line).join('\n')],{type:'text/csv;charset=utf-8'}));a.download=name.replace(/\.xlsx$/,'.csv');a.click();URL.revokeObjectURL(a.href);}
+  return aoa;
+}
+
+function ariMgBankCands(list){
+  const out=[],byG={};
+  for(const c of list){const x=ariItems.find(function(y){return y.id===c.id;});const g=x&&x.mergeInv&&!x.mergeInv.storno?x.mergeInv.id:'';
+    if(!g){out.push(c);continue;}
+    if(!byG[g]){byG[g]=Object.assign({},c,{id:c.id,open:0,parts:[]});out.push(byG[g]);}
+    byG[g].parts.push(c);byG[g].open=_mgR2(byG[g].open+c.open);}
+  return out;
+}
+function ariMgBankExpand(pick){
+  const out=[];
+  for(const c of (pick||[])){
+    if(!c.parts){out.push(c);continue;}
+    if(!c.partial){for(const p of c.parts)out.push(p);continue;}
+    let rem=_mgR2(c.open);for(const p of c.parts){if(rem<=0.005)break;const t=_mgR2(Math.min(p.open,rem));if(t>0.005){out.push(Object.assign({},p,{open:t,partial:t<p.open-0.005}));rem=_mgR2(rem-t);}}
+  }
+  return out;
+}
+
+function ariMgBoxEl(x){
+  if(!x||!x.mergeInv)return null;
+  const S=ariMgSibs(x),st=!!x.mergeInv.storno;
+  const box=document.createElement('div');box.className='mg-box';
+  box.style.cssText='margin-top:8px;padding:10px 12px;border:1.5px solid var(--info,#2f6f9f);border-radius:10px;background:var(--card)';
+  const tot=_mgR2(S.reduce(function(a,y){return a+(Number(y.gross)||0);},0));
+  let h='<div style="font-weight:700;margin-bottom:6px">🧾 <span>'+(st?'合并发票的冲销':'合并发票')+'</span> <span style="font-family:var(--font-num)">'+esc(x.invNo||'')+'</span> · <span>共</span> '+S.length+' <span>单</span>，<span>合计</span> <span style="font-family:var(--font-num)">'+fmt(tot)+' '+esc(x.currency||'EUR')+'</span></div>';
+  h+='<table style="width:100%;font-size:12px;border-collapse:collapse">';
+  for(const y of S){const s=ariState(y);
+    h+='<tr style="border-top:1px solid var(--n-line)'+(y===x?';font-weight:700':'')+'"><td style="padding:3px 4px;font-family:var(--font-num)">'+(y.mergeInv.i||'')+'</td><td style="padding:3px 4px;font-family:var(--font-num)">'+esc(y.orderNo||'—')+'</td><td style="padding:3px 4px">'+esc((typeof ariOwnerOf==='function'?ariOwnerOf(y):'')||'—')+'</td><td style="padding:3px 4px;text-align:right;font-family:var(--font-num)">'+fmt(y.gross||0)+'</td><td style="padding:3px 4px"><span class="badge '+(ARI_CLASS[s]||'')+'">'+ariLabelOf(y,s)+'</span></td></tr>';}
+  h+='</table>';
+  if(!st)h+='<div style="font-size:11.5px;color:var(--ink-soft);margin-top:6px">'+'收款按发票号整张核销；冲销时整张一起冲销；修改发票号、日期、账期会同步到整组。'+'</div>';
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn-sm mg-copy" type="button">📋 复制明细</button><button class="btn-sm mg-xlsx" type="button">导出 Excel</button>'+
+    ((!st&&session&&session.role==='finance'&&!isRO()&&!ariMgUndoWhy(x))?'<button class="btn-sm danger mg-undo" type="button" title="录错发票号或选错单时用：整组退回待开票（已有到账或已冲销的不能撤销）">↶ 撤销合并</button>':'')+'</div>';
+  box.innerHTML=h;box.onclick=function(e){e.stopPropagation();};
+  box.querySelector('.mg-copy').onclick=function(){ariMgCopy(S);};
+  box.querySelector('.mg-xlsx').onclick=function(){ariMgXlsx(S,x.invNo);};
+  const u=box.querySelector('.mg-undo');
+  if(u)u.onclick=async function(){const r=prompt('撤销合并发票 '+x.invNo+'（共 '+S.length+' 单），整组退回待开票。\n请填写撤销原因：','');if(r===null)return;
+    try{const n=await ariMgUndo(x,r);toast('已撤销合并，'+n+' 单退回待开票');ariOpenId=null;renderARI();try{renderORD();}catch(e){}}catch(e){toast((e&&e.message)||String(e));}};
+  return box;
+}
+
+function ariMgCandidates(){
+  const m={};
+  for(const x of ariItems){if(x.deleted||x.invNo||x.cancelledBy||x.storno)continue;const k=x.customer||'';if(!k)continue;(m[k]=m[k]||[]).push(x);}
+  return Object.keys(m).map(function(k){const L=m[k];return {cust:k,all:L,ok:L.filter(function(x){return !ariMgStubWhy(x);}),flag:cliMergeBill(k)};})
+    .sort(function(a,b){if(a.flag!==b.flag)return a.flag?-1:1;if(b.ok.length!==a.ok.length)return b.ok.length-a.ok.length;return a.cust.localeCompare(b.cust);});
+}
+function ariMergeOpen(custPre){
+  if(!(session&&session.role==='finance')||isRO()){toast('只有财务可以合并开票');return;}
+  const old=document.getElementById('mgOvl');if(old)old.remove();
+  const C=ariMgCandidates();
+  const ovl=document.createElement('div');ovl.id='mgOvl';ovl.style.cssText='position:fixed;inset:0;background:rgba(20,28,26,.45);z-index:2400;display:flex;align-items:center;justify-content:center';
+  const card=document.createElement('div');card.style.cssText='background:var(--card,#fff);border-radius:14px;padding:20px 22px;width:min(820px,96vw);max-height:92vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:13px';
+  ovl.appendChild(card);document.body.appendChild(ovl);
+  const close=function(){ovl.remove();};ovl.onclick=function(e){if(e.target===ovl)close();};
+  if(!C.some(function(c){return c.ok.length>=2;})){
+    card.innerHTML='<div style="font-weight:700;font-size:15px;margin-bottom:8px">🧾 合并开票</div><div style="margin:10px 0;color:var(--ink-soft)">'+'目前没有哪个客户有 2 张以上可合并的待开票。'+'</div><div style="text-align:right"><button class="btn-ghost" id="mgCancel" type="button">关闭</button></div>';
+    card.querySelector('#mgCancel').onclick=close;return;
+  }
+  const totLbl=CO.vat?'发票实际总额（含税，按 sevDesk）':'发票实际总额';
+  card.innerHTML='<div style="font-weight:700;font-size:15px;margin-bottom:6px">🧾 合并开票</div>'+
+    '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px">'+'把同一客户的几张待开票开在同一张发票上：每张订单仍各记一条应收，共用一个发票号。先选单、复制或导出明细到开票系统开出发票，再回来填发票号和总额。'+'</div>'+
+    '<div class="field"><label for="mgCust">客户</label><select id="mgCust"></select></div>'+
+    '<div id="mgList" style="margin:6px 0 10px"></div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn-sm" id="mgCopy" type="button">📋 复制明细</button><button class="btn-sm" id="mgXlsx" type="button">导出 Excel</button></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 10px">'+
+      '<div class="field"><label for="mgInvNo">发票号 *</label><input id="mgInvNo" type="text"></div>'+
+      '<div class="field"><label for="mgInvDate">发票日期 *</label><input id="mgInvDate" type="date"></div>'+
+      '<div class="field"><label for="mgTerm">账期（天）*</label><input id="mgTerm" type="number" min="0" step="1"></div>'+
+      '<div class="field"><label for="mgTotal">'+totLbl+' *</label><input id="mgTotal" type="number" step="0.01"></div>'+
+    '</div>'+
+    '<div id="mgTermHint" style="display:none;font-size:12px;color:var(--brass);margin:-4px 0 6px"></div>'+
+    '<div id="mgSum" style="margin:6px 0;font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--n-wash)"></div>'+
+    '<div class="field" id="mgReasonBox" style="display:none"><label for="mgReason">净额与明细不一致的原因（必填）</label><input id="mgReason" type="text" placeholder="例如：客户协商减免 / 剔除代垫"></div>'+
+    '<div class="field"><label for="mgFile">发票 PDF（可选）</label><input id="mgFile" type="file" accept=".pdf,image/*"></div>'+
+    '<div id="mgErr" style="display:none;color:var(--bad);font-size:12.5px;margin:6px 0"></div>'+
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn-ghost" id="mgCancel" type="button">取消</button><button class="btn-add" id="mgOk" type="button">确认合并开票</button></div>';
+  const q=function(id){return card.querySelector('#'+id);};
+  q('mgCancel').onclick=close;
+  const sel=q('mgCust');
+  sel.innerHTML=C.filter(function(c){return c.all.length;}).map(function(c){return '<option value="'+esc(c.cust)+'">'+esc(c.cust)+' — '+c.ok.length+' / '+c.all.length+(c.flag?' · ★':'')+'</option>';}).join('');
+  const first=(custPre&&C.find(function(c){return c.cust===custPre;}))||C.find(function(c){return c.ok.length>=2;});
+  if(first)sel.value=first.cust;
+  q('mgInvDate').value=todayStr();
+  let nets={},touchedTotal=false;
+  const cur=function(){return C.find(function(c){return c.cust===sel.value;});};
+  const picked=function(){return [...card.querySelectorAll('.mg-chk:checked')].map(function(c){return c.dataset.id;});};
+  const err=function(t){q('mgErr').textContent=t||'';q('mgErr').style.display=t?'block':'none';};
+  const recalc=function(){
+    err('');
+    const ids=picked();const xs=ids.map(function(id){return ariItems.find(function(y){return y.id===id;});}).filter(Boolean);
+    let n=0,v=0,anyEd=false;
+    for(const x of xs){const p=ariMgPart(x,nets[x.id]);const cell=card.querySelector('.mg-g[data-id="'+x.id+'"]');if(p.err){if(cell)cell.textContent='—';continue;}n+=p.net;v+=p.vat;if(p.edited)anyEd=true;if(cell)cell.textContent=fmt(p.gross);}
+    const g=_mgR2(n+v);
+    if(!touchedTotal)q('mgTotal').value=xs.length?g.toFixed(2):'';
+    const tot=parseFloat(q('mgTotal').value);const d=isFinite(tot)?_mgR2(tot-g):0;
+    q('mgSum').innerHTML='<span>已选</span> <b>'+xs.length+'</b> <span>单</span> · <span>净额</span> '+fmt(n)+(CO.vat?' · <span>税额</span> '+fmt(v)+' · <span>含税</span> <b>'+fmt(g)+'</b>':'')+' '+esc((xs[0]&&xs[0].currency)||'')+
+      (isFinite(tot)&&Math.abs(d)>0.005?(' · <span style="color:'+(Math.abs(d)<=0.05?'var(--brass)':'var(--bad)')+'"><span>与实际总额相差</span> '+fmt(d)+(Math.abs(d)<=0.05?'（<span>尾差，放在最后一张单</span>）':'')+'</span>'):'');
+    q('mgReasonBox').style.display=anyEd?'':'none';
+    const terms=[...new Set(xs.map(function(x){return x.term==null?'':String(x.term);}))].filter(function(t){return t!=='';});
+    const th=q('mgTermHint');if(terms.length>1){th.style.display='';th.textContent='所选订单的账期不同（'+terms.join(' / ')+' 天），整张发票按这里填的账期。';}else th.style.display='none';
+    if(!q('mgTerm').dataset.touched&&terms.length)q('mgTerm').value=terms.length===1?terms[0]:String(Math.min.apply(null,terms.map(Number)));
+  };
+  const renderList=function(){
+    nets={};touchedTotal=false;
+    const c=cur();const box=q('mgList');
+    if(!c){box.innerHTML='';recalc();return;}
+    const _cc={};for(const x of c.ok)_cc[x.currency||'EUR']=(_cc[x.currency||'EUR']||0)+1;const mainCur=Object.keys(_cc).sort(function(a,b){return _cc[b]-_cc[a];})[0]||'EUR';
+    let h='<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:var(--ink-soft);font-size:11.5px;text-align:left"><th style="padding:4px"></th><th style="padding:4px">成单号</th><th style="padding:4px">负责人</th><th style="padding:4px">订单描述</th><th style="padding:4px;text-align:right">净额</th><th style="padding:4px;text-align:right">'+(CO.vat?'含税':'金额')+'</th></tr>';
+    for(const x of c.all.slice().sort(function(a,b){return String(a.orderNo||'').localeCompare(String(b.orderNo||''));})){
+      const why=ariMgStubWhy(x);const o=ordItems.find(function(oo){return !oo.deleted&&oo.orderNo===x.orderNo;});
+      const p=why?null:ariMgPart(x,null);
+      h+='<tr style="border-top:1px solid var(--n-line)'+(why?';color:var(--ink-soft)':'')+'"><td style="padding:4px"><input type="checkbox" class="mg-chk" data-id="'+esc(x.id)+'"'+(why?' disabled':((x.currency||'EUR')===mainCur?' checked':''))+' style="accent-color:var(--pine)"></td>'+
+        '<td style="padding:4px;font-family:var(--font-num)">'+esc(x.orderNo||'—')+'</td><td style="padding:4px">'+esc((typeof ariOwnerOf==='function'?ariOwnerOf(x):'')||'—')+'</td>'+
+        '<td style="padding:4px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(o?o.desc||'':'')+'">'+esc(o?o.desc||'':'')+(why?' <span style="color:var(--bad)">'+esc(why)+'</span>':'')+((x.currency||'EUR')!==mainCur?' <span style="color:var(--brass)">'+esc(x.currency||'')+'</span>':'')+'</td>'+
+        '<td style="padding:4px;text-align:right">'+(p?'<input class="mg-net" data-id="'+esc(x.id)+'" type="number" step="0.01" value="'+p.net.toFixed(2)+'" style="width:96px;text-align:right">':'—')+'</td>'+
+        '<td style="padding:4px;text-align:right;font-family:var(--font-num)" class="mg-g" data-id="'+esc(x.id)+'">'+(p?fmt(p.gross):'—')+'</td></tr>';
+    }
+    h+='</table>';box.innerHTML=h;
+    box.querySelectorAll('.mg-chk').forEach(function(cb){cb.onchange=recalc;});
+    box.querySelectorAll('.mg-net').forEach(function(inp){inp.oninput=function(){const v=inp.value;nets[inp.dataset.id]=(v===''?null:v);recalc();};});
+    q('mgTerm').dataset.touched='';recalc();
+  };
+  sel.onchange=renderList;
+  q('mgTotal').oninput=function(){touchedTotal=q('mgTotal').value!=='';recalc();};
+  q('mgTerm').oninput=function(){q('mgTerm').dataset.touched='1';};
+  const pickedXs=function(){return picked().map(function(id){return ariItems.find(function(y){return y.id===id;});}).filter(Boolean).sort(function(a,b){return String(a.orderNo||'').localeCompare(String(b.orderNo||''));});};
+  q('mgCopy').onclick=function(){const xs=pickedXs();if(!xs.length){err('请先勾选订单');return;}ariMgCopy(xs);};
+  q('mgXlsx').onclick=function(){const xs=pickedXs();if(!xs.length){err('请先勾选订单');return;}ariMgXlsx(xs);};
+  q('mgOk').onclick=async function(){
+    err('');const b=this;
+    const plan=ariMgPlan(picked(),{invNo:q('mgInvNo').value,invDate:q('mgInvDate').value,term:q('mgTerm').value,total:q('mgTotal').value,nets:nets,reason:q('mgReason').value});
+    if(plan.err){err(plan.err);return;}
+    if(!confirm('确认把 '+plan.parts.length+' 张订单（'+plan.parts.map(function(p){return p.x.orderNo;}).join('、')+'）合并登记为发票 '+plan.no+'？\n整张 '+fmt(plan.total)+' '+plan.cur+'，到期 '+plan.due))return;
+    b.disabled=true;b.textContent='保存中…';
+    try{
+      let fm=null;const f=q('mgFile').files&&q('mgFile').files[0];if(f)fm=await ariPutFile(f);
+      const r=await ariMgApply(plan,fm);
+      close();toast('合并开票已登记：'+plan.no+'（'+r.n+' 单）');
+      try{renderARI();}catch(e){}try{if($('ordView')&&$('ordView').style.display!=='none')renderORD();}catch(e){}
+    }catch(e){err('保存失败：'+((e&&e.message)||e));b.disabled=false;b.textContent='确认合并开票';}
+  };
+  renderList();
+}
+window.ariMergeOpen=ariMergeOpen;window.ariMgPlan=ariMgPlan;window.ariMgApply=ariMgApply;window.ariMgSibs=ariMgSibs;window.ariMgAoa=ariMgAoa;window.ariMgTsv=ariMgTsv;
+window.ariMgUndo=ariMgUndo;window.ariMgUndoWhy=ariMgUndoWhy;window.ariMgStorno=ariMgStorno;window.ariMgStubWhy=ariMgStubWhy;window.cliMergeBill=cliMergeBill;
+window.ariMgBankCands=ariMgBankCands;window.ariPaidGet=function(x){return ariPaid(x);};window.dunCandsGet=function(){return dunCands();};window.pPickRenderRun=function(){return pPickRender();};window.ariMgBankExpand=ariMgBankExpand;
+if($('ariMergeBtn'))$('ariMergeBtn').onclick=function(){ariMergeOpen();};
 
 const HR_PATH=DB_PREFIX+'img-hr/state';
 const HR_KEY='img-hr-state';
@@ -15645,6 +16060,9 @@ function bankMatchAuto(tx){
 
     const ords=[...new Set((hay.match(/IMG\d{6,}(?:_\d+)?/gi)||[]).map(x=>x.toUpperCase()))];
     const invNos=[...new Set(hay.match(/\b20\d{7}\b/g)||[])];
+
+    try{const _h=' '+hay.toUpperCase()+' ';for(const x of ariItems){if(x.deleted||!x.invNo||x.storno||x.cancelledBy||(Number(x.gross)||0)>=0)continue;const no=String(x.invNo).toUpperCase();if(no.length<4||invNos.includes(x.invNo))continue;
+      const i=_h.indexOf(no);if(i<0)continue;const b=_h[i-1],e=_h[i+no.length];if(/[A-Z0-9]/.test(b)||/[A-Z0-9]/.test(e))continue;invNos.push(x.invNo);}}catch(e){}
     let cands=ariItems.filter(x=>!x.deleted&&x.invNo&&ariState(x)!=='paid'&&(x.currency||'EUR')==='EUR'&&(ords.includes(String(x.orderNo||'').toUpperCase())||invNos.includes(String(x.invNo||''))));
     let basis='no';
     if(!cands.length&&(ords.length||invNos.length)){
@@ -15656,8 +16074,10 @@ function bankMatchAuto(tx){
 
       if(ords.length||invNos.length){tx.hint='附言含 '+[].concat(ords,invNos).join(' ')+'，平台未找到对应未结应收';}
       else{const cp=bankNorm(tx.cpName);if(cp.length>=4){const aliasC=bankPayerCustomers(tx.cpName);cands=ariItems.filter(x=>!x.deleted&&x.invNo&&ariState(x)!=='paid'&&(x.currency||'EUR')==='EUR'&&(bankNorm(x.customer).includes(cp)||cp.includes(bankNorm(x.customer))||aliasC.includes(x.customer)));basis='name';}}}
-    const pick=bankPickByAmount(cands.map(x=>({id:x.id,no:x.invNo,open:Math.round(((Number(x.gross)||0)-ariPaid(x))*100)/100,cust:x.customer})),tx.amount);
-    if(pick){tx.match={kind:'ar',acct:BANK_ACCT_AR,summary:(pick[0].cust||tx.cpName)+'业务款 '+pick.map(p=>p.no).join(' '),payee:pick[0].cust||tx.cpName,refs:pick.map(p=>({id:p.id,no:p.no,amount:p.open})),auto:true,basis:basis};tx.status='matched';return true;}
+    const _c0=cands.map(x=>({id:x.id,no:x.invNo,open:Math.round(((Number(x.gross)||0)-ariPaid(x))*100)/100,cust:x.customer}));
+    const _pk=bankPickByAmount(typeof ariMgBankCands==='function'?ariMgBankCands(_c0):_c0,tx.amount);
+    const pick=_pk&&(typeof ariMgBankExpand==='function'?ariMgBankExpand(_pk):_pk);
+    if(pick&&pick.length){tx.match={kind:'ar',acct:BANK_ACCT_AR,summary:(pick[0].cust||tx.cpName)+'业务款 '+[...new Set(pick.map(p=>p.no))].join(' '),payee:pick[0].cust||tx.cpName,refs:pick.map(p=>({id:p.id,no:p.no,amount:p.open})),auto:true,basis:basis};tx.status='matched';return true;}
   }else{
 
     const toks=bankTokens(hay).map(bankNorm);
@@ -17291,7 +17711,7 @@ function p360Open(kind,name){
         const g=Number(x.gross)||0,p=ariPaid(x),st=ariState(x);
         return [esc(x.invNo||'—'),esc(x.invDate||'—'),esc(x.due||'—'),fmt(g),fmt(p),
           '<b style="color:'+(st==='overdue'?'var(--bad)':'var(--ink)')+'">'+fmt(Math.round((g-p)*100)/100)+'</b>',
-          '<span class="badge '+(ARI_CLASS[st]||'')+'">'+(ARI_LABEL[st]||st)+'</span>'];
+          '<span class="badge '+(ARI_CLASS[st]||'')+'">'+ariLabelOf(x,st)+'</span>'];
       }),'全部结清，无未收款'));
     h+=p360Sec('近期订单（'+Math.min(d.ords.length,10)+' / '+d.ords.length+'）',p360Tbl(['成单号','创建日期','负责人','客户售价','收/付'],
       d.ords.slice(0,10).map(o=>{
@@ -17500,7 +17920,7 @@ function ariDrillRows(list){
   return list.map(x=>{
     const paid=ariPaid(x);
     return [x.invDate||'',x.invNo||'（待开票）',x.customer||'',x.orderNo||'',Number(x.net)||0,Number(x.vat)||0,Number(x.gross)||0,
-      paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,x.due||'',ARI_LABEL[ariState(x)]];
+      paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,x.due||'',ariLabelOf(x)];
   });
 }
 drillBind('ariStOpen',()=>{
@@ -18006,7 +18426,7 @@ Object.assign(I18N,{
 "天":{en:" d",de:" T"},
 "项":{en:"items",de:"Punkte"},
 "周":{en:"Week",de:"Woche"},
-"共":{en:"Total",de:"Gesamt"},
+"共":{en:"total",de:"insgesamt"},
 "与":{en:"and",de:"und"},
 "从":{en:"From",de:"Von"},
 "→ 到":{en:"→ to",de:"→ an"},
@@ -19071,6 +19491,45 @@ Object.assign(I18N,{
 "占号人":{en:"Reserved by",de:"Reserviert von"},
 "空占号：云端登记了，但找不到对应的订单、应收或应付。":{en:"Unused reservation: registered in the cloud, but no order, receivable or payable found.",de:"Leere Reservierung: in der Cloud eingetragen, aber kein Auftrag, keine Forderung und keine Verbindlichkeit gefunden."},
 "网络慢时登记":{en:"registered on a slow network",de:"bei langsamem Netz eingetragen"},
+"🧾 合并开票":{en:"🧾 Combined invoice",de:"🧾 Sammelrechnung"},
+"把同一客户的几张待开票开在同一张发票上（每张订单仍各记一条应收，共用一个发票号；财务）":{en:"Put several pending invoices of one customer on one invoice (each order keeps its own receivable line, sharing one invoice no.; finance)",de:"Mehrere offene Abrechnungen eines Kunden auf eine Rechnung (jeder Auftrag behält seine eigene Forderungszeile mit gemeinsamer Rechnungsnr.; Buchhaltung)"},
+"合并开票客户（填 是 开启，留空关闭；待开票上会提示用「合并开票」）":{en:"Combined-invoice customer (enter \"yes\" to enable, leave empty to disable; pending invoices will suggest \"Combined invoice\")",de:"Sammelrechnungs-Kunde („ja“ eintragen zum Aktivieren, leer lassen zum Deaktivieren; offene Abrechnungen weisen auf „Sammelrechnung“ hin)"},
+"合并开票":{en:"Combined invoice",de:"Sammelrechnung"},
+"合并发票":{en:"Combined invoice",de:"Sammelrechnung"},
+"合并发票的冲销":{en:"Cancellation of combined invoice",de:"Storno der Sammelrechnung"},
+"整张":{en:"whole invoice",de:"gesamte Rechnung"},
+"收款按发票号整张核销；冲销时整张一起冲销；修改发票号、日期、账期会同步到整组。":{en:"Payments are matched to the whole invoice by invoice no.; a cancellation cancels the whole invoice; changing invoice no., date or term updates the whole group.",de:"Zahlungen werden über die Rechnungsnr. der gesamten Rechnung zugeordnet; ein Storno storniert die gesamte Rechnung; Änderungen an Rechnungsnr., Datum oder Zahlungsziel gelten für die ganze Gruppe."},
+"📋 复制明细":{en:"📋 Copy lines",de:"📋 Positionen kopieren"},
+"↶ 撤销合并":{en:"↶ Undo combining",de:"↶ Zusammenfassung aufheben"},
+"录错发票号或选错单时用：整组退回待开票（已有到账或已冲销的不能撤销）":{en:"For a wrong invoice no. or wrong orders: the whole group returns to pending (not possible after payment or cancellation)",de:"Bei falscher Rechnungsnr. oder falschen Aufträgen: die ganze Gruppe geht zurück auf „zu berechnen“ (nicht nach Zahlung oder Storno)"},
+"目前没有哪个客户有 2 张以上可合并的待开票。":{en:"No customer currently has 2 or more pending invoices that can be combined.",de:"Derzeit hat kein Kunde 2 oder mehr offene Abrechnungen, die zusammengefasst werden können."},
+"把同一客户的几张待开票开在同一张发票上：每张订单仍各记一条应收，共用一个发票号。先选单、复制或导出明细到开票系统开出发票，再回来填发票号和总额。":{en:"Put several pending invoices of one customer on one invoice: each order keeps its own receivable line, sharing one invoice no. Select the orders, copy or export the lines to your invoicing system, issue the invoice there, then come back and enter the invoice no. and total.",de:"Mehrere offene Abrechnungen eines Kunden auf eine Rechnung: jeder Auftrag behält seine eigene Forderungszeile mit gemeinsamer Rechnungsnr. Aufträge wählen, Positionen kopieren oder exportieren, im Rechnungsprogramm die Rechnung erstellen, dann hier Rechnungsnr. und Summe eintragen."},
+"账期（天）*":{en:"Payment term (days) *",de:"Zahlungsziel (Tage) *"},
+"发票实际总额（含税，按 sevDesk） *":{en:"Actual invoice total (gross, per sevDesk) *",de:"Tatsächliche Rechnungssumme (brutto, laut sevDesk) *"},
+"发票实际总额 *":{en:"Actual invoice total *",de:"Tatsächliche Rechnungssumme *"},
+"净额与明细不一致的原因（必填）":{en:"Reason why the net differs from the lines (required)",de:"Grund für abweichenden Nettobetrag (Pflichtfeld)"},
+"例如：客户协商减免 / 剔除代垫":{en:"e.g. discount agreed with customer / disbursement excluded",de:"z. B. mit Kunde vereinbarter Nachlass / Auslage herausgenommen"},
+"发票 PDF（可选）":{en:"Invoice PDF (optional)",de:"Rechnungs-PDF (optional)"},
+"确认合并开票":{en:"Confirm combined invoice",de:"Sammelrechnung bestätigen"},
+"已选":{en:"Selected",de:"Ausgewählt"},
+"净额":{en:"Net",de:"Netto"},
+"税额":{en:"VAT",de:"USt"},
+"含税":{en:"Gross",de:"Brutto"},
+"与实际总额相差":{en:"Difference to actual total",de:"Differenz zur tatsächlichen Summe"},
+"尾差，放在最后一张单":{en:"rounding, put on the last order",de:"Rundung, auf den letzten Auftrag gebucht"},
+"负责人":{en:"Owner",de:"Verantwortlich"},
+"订单描述":{en:"Order description",de:"Auftragsbeschreibung"},
+"追加开票或冲销重开的待开票，请单独登记":{en:"Additional or re-issued invoice request: please register separately",de:"Zusatz- oder Neuabrechnung: bitte einzeln erfassen"},
+"没有服务明细，请单独登记":{en:"No service lines: please register separately",de:"Keine Leistungspositionen: bitte einzeln erfassen"},
+"明细里有其他币种，请单独登记":{en:"Lines contain another currency: please register separately",de:"Positionen in anderer Währung: bitte einzeln erfassen"},
+"本客户合并开票：请用「🧾 合并开票」和同客户其他单一起开，不要单独开":{en:"Combined-invoice customer: use \"🧾 Combined invoice\" together with this customer's other orders, do not invoice separately",de:"Sammelrechnungs-Kunde: über „🧾 Sammelrechnung“ zusammen mit den anderen Aufträgen abrechnen, nicht einzeln"},
+"本客户是合并开票客户：一般应在应收工具栏点「🧾 合并开票」和同客户其他单一起开。确实要单独开票再继续。":{en:"This is a combined-invoice customer: normally use \"🧾 Combined invoice\" in the receivables toolbar together with this customer's other orders. Continue only if you really want a separate invoice.",de:"Dies ist ein Sammelrechnungs-Kunde: normalerweise in der Forderungsleiste über „🧾 Sammelrechnung“ zusammen mit den anderen Aufträgen abrechnen. Nur fortfahren, wenn wirklich eine Einzelrechnung gewünscht ist."},
+"合并发票：整张一起冲销":{en:"Combined invoice: the whole invoice is cancelled",de:"Sammelrechnung: die gesamte Rechnung wird storniert"},
+"为这些订单生成新的待开票（之后可以再合并开票）":{en:"Create new pending invoices for these orders (can be combined again later)",de:"Für diese Aufträge neue offene Abrechnungen anlegen (später wieder zusammenfassbar)"},
+"合并开票明细":{en:"Combined invoice lines",de:"Sammelrechnung Positionen"},
+"待冲抵":{en:"Credit to offset",de:"Gutschrift offen"},
+"已冲抵":{en:"Credit offset",de:"Gutschrift verrechnet"},
+"部分冲抵":{en:"Partly offset",de:"Teilweise verrechnet"},
 "香港":{en:"HK",de:"HK"},
 "手续费每票最低（EUR）":{en:"Minimum fee per shipment (EUR)",de:"Mindestprovision je Sendung (EUR)"},
 "查验操作费每票（EUR）":{en:"Inspection handling fee per shipment (EUR)",de:"Abfertigungspauschale Zollbeschau je Sendung (EUR)"},
