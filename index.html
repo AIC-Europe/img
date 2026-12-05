@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.6</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.7</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1889,7 +1889,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=44.6;
+const APP_VERSION=44.7;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -13251,6 +13251,8 @@ function ariAllocMap(){
       if(cst)bal[bk(cst,p.currency)]=(bal[bk(cst,p.currency)]||0)+rem;else rec(pool[pool.length-1].id,rem,p.date,p.id);
     }
   }
+
+  for(const x of ariItems){if(x.deleted||!x.wo||!x.invNo||!live(x))continue;const need=Math.round(((Number(x.gross)||0)-(map[x.id]||0))*100)/100;const t=Math.min(Number(x.wo.amt)||0,need);if(t>0.005){map[x.id]=(map[x.id]||0)+t;(det[x.id]=det[x.id]||[]).push({date:x.wo.date||'',amount:t,payId:'',wo:true});}}
   _alcMap=map;_alcBal=bal;_alcDetail=det;_alcDiag=diagAll;_alcXref=xref;_alcAt=now;
   return map;
 }
@@ -13258,7 +13260,9 @@ function payAllocSum(p){ariAllocMap();let t=0;for(const k in (_alcDetail||{}))fo
 function cliPrepaid(name){const c=(meta.clients||[]).find(x=>x.name===name);const v=c&&c.prepaid;return v===true||v==='true'||v==='是'||v==='y'||v==='Y'||v==='ja'||v==='yes';}
 function ariBalanceOf(cust,cur){ariAllocMap();return Math.round(((_alcBal||{})[cust+'@'+(cur||'EUR')]||0)*100)/100;}
 function ariBalanceAll(){ariAllocMap();const o={};for(const k in (_alcBal||{})){const v=Math.round(_alcBal[k]*100)/100;if(Math.abs(v)>0.005)o[k]=v;}return o;}
-function ariPayInfo(inv){ariAllocMap();const l=(_alcDetail||{})[inv.id]||[];return {list:l,last:l.length?l.reduce((a,b)=>(a.date>b.date?a:b)).date:''};}
+function ariPayInfo(inv){ariAllocMap();const l=(_alcDetail||{})[inv.id]||[];const lc=l.filter(e=>!e.wo);const L=lc.length?lc:l;return {list:l,last:L.length?L.reduce((a,b)=>(a.date>b.date?a:b)).date:''};}
+function ariWoAmt(inv){ariAllocMap();return Math.round(((_alcDetail||{})[inv.id]||[]).filter(e=>e.wo).reduce((a,e)=>a+e.amount,0)*100)/100;}
+window.ariWoAmt=ariWoAmt;
 function ariPaid(inv){
   if(inv.settledManual||inv.storno||inv.cancelledBy)return Number(inv.gross)||0;
   const m=ariAllocMap();
@@ -13284,7 +13288,7 @@ function ariState(inv){
   return 'open';
 }
 const ARI_LABEL={toinv:'待开票',open:'待收款',part:'部分到账',paid:'已收讫',soon:'即将到期',overdue:'已逾期',storno:'已冲销'};
-function ariLabelOf(x,st){st=st||ariState(x);if(x&&!x.storno&&!x.cancelledBy&&(Number(x.gross)||0)<0&&st!=='toinv'&&st!=='storno')return st==='paid'?'已冲抵':(st==='part'?'部分冲抵':'待冲抵');return ARI_LABEL[st]||st;}
+function ariLabelOf(x,st){st=st||ariState(x);if(x&&!x.storno&&!x.cancelledBy&&(Number(x.gross)||0)<0&&st!=='toinv'&&st!=='storno')return st==='paid'?'已冲抵':(st==='part'?'部分冲抵':'待冲抵');if(st==='paid'&&x&&x.wo&&ariWoAmt(x)>0.005)return '已收讫（差额核销）';return ARI_LABEL[st]||st;}
 window.ariLabelOf=ariLabelOf;
 const ARI_CLASS={toinv:'invoiced',open:'new',part:'part',paid:'ok',soon:'part',overdue:'bad'};
 function ariAlertUpdate(){
@@ -13437,7 +13441,7 @@ function renderARI(){
       '<td style="font-family:var(--font-num);white-space:nowrap">'+(x.due?esc(x.due)+' '+ariDaysTag(x):(ariState(x)==='toinv'&&x.term!=null?'<span style="color:var(--brass);font-weight:600">账期'+(x.term===0?'立即':x.term+'天')+'</span>':'—'))+'</td>'+
       '<td class="amount">'+(paid?fmt(paid):'<span class="dash">—</span>')+'</td>'+
       '<td style="font-family:var(--font-num);white-space:nowrap;font-size:12px">'+((x.settledManual&&!ariPayInfo(x).last)?'<span style="color:var(--ink-soft)">手动结清</span>':(esc(ariPayInfo(x).last)||'—'))+'</td>'+
-      '<td><span class="badge '+ARI_CLASS[st]+'">'+ariLabelOf(x,st)+'</span>'+((x.reopenReq&&!x.cancelledBy)?' <span class="badge cancelled" title="业务申请冲销重开">🔁</span>':'')+((x.dunFlag&&st!=='paid')?' <span class="badge part" title="已催收 '+esc(String(x.dunFlag.at?new Date(x.dunFlag.at).toLocaleDateString('zh-CN'):''))+' · '+esc(x.dunFlag.by||'')+'" style="font-size:10.5px">📨 已催</span>':'')+'</td>'+
+      ((st==='paid'&&x.wo&&ariWoAmt(x)>0.005)?'<td><span class="badge '+ARI_CLASS[st]+'" title="差额核销 '+fmt(ariWoAmt(x))+' '+esc(x.currency||'EUR')+'">'+ARI_LABEL.paid+' ≈</span>':'<td><span class="badge '+ARI_CLASS[st]+'">'+ariLabelOf(x,st)+'</span>')+((x.reopenReq&&!x.cancelledBy)?' <span class="badge cancelled" title="业务申请冲销重开">🔁</span>':'')+((x.dunFlag&&st!=='paid')?' <span class="badge part" title="已催收 '+esc(String(x.dunFlag.at?new Date(x.dunFlag.at).toLocaleDateString('zh-CN'):''))+' · '+esc(x.dunFlag.by||'')+'" style="font-size:10.5px">📨 已催</span>':'')+'</td>'+
       '<td>'+(un?'<span class="cmt-new">'+un+' 条新消息</span>':'<span class="cmt-count'+((x.comments||[]).length?' has':'')+'">'+ic('chat','ic-sm')+' '+(x.comments||[]).length+'</span>')+'</td>';
     tr.onclick=()=>{if(hasSel())return;ariOpenId=ariOpenId===x.id?null:x.id;editClearDirty();if(ariOpenId)seenMark(ariOpenId);renderARI();};
     tb.appendChild(tr);
@@ -13609,6 +13613,7 @@ function ariDetail(x){
     bR.onclick=e=>{e.stopPropagation();ariTaxFixOpen(x);};
     act.appendChild(bR);
   }
+  try{if(typeof ariWoBtns==='function')ariWoBtns(x,act,left);}catch(e){}
   if(session.role==='finance'){
     const bE=document.createElement('button');bE.className='btn-sm';bE.textContent='✎ 编辑';
     bE.onclick=e=>{e.stopPropagation();ariOpenEdit(x);};
@@ -13853,7 +13858,7 @@ $('stornoOk').onclick=async function(){
           term:x.term!=null?x.term:14,vatRate:x.vatRate??VAT_DEF,
           refSale:o2?(typeof ordSaleRef==='function'?ordSaleRef(o2):(o2.salePrice||null)):null,
           lines:o2?ordSvcLines(o2):(x.lines||[]),
-          extra:true,fromOrder:true,
+          extra:true,fromOrder:true,reopenOf:x.invNo,
           note:'🔁 冲销重开（原发票 '+x.invNo+'）：'+(x.reopenReq.note||''),
           comments:[],createdAt:Date.now(),createdBy:session&&session.name||'',_up:Date.now()
         });
@@ -14248,7 +14253,7 @@ async function ariExport(){
   const head=['发票日期','发票号','客户','IMG成单号','不含税','税率%','税额','含税金额','币种','账期(天)','到期日','已到账','未收','状态','备注'];
   const rows=list.map(x=>{
     const paid=ariPaid(x);
-    return [x.invDate||'',x.invNo||'',x.customer||'',x.orderNo||'',x.net,x.vatRate??'',x.vat,x.gross,x.currency,x.term??'',x.due||'',paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,ariLabelOf(x),x.note||''];
+    return [x.invDate||'',x.invNo||'',x.customer||'',x.orderNo||'',x.net,x.vatRate??'',x.vat,x.gross,x.currency,x.term??'',x.due||'',paid,Math.round(((Number(x.gross)||0)-paid)*100)/100,ariLabelOf(x),(x.note||'')+((x.wo&&ariWoAmt(x)>0.005)?((x.note?'；':'')+'差额核销 '+fmt(ariWoAmt(x))+'（'+(ARI_WO_KIND[x.wo.kind]||'')+(x.wo.note?'：'+x.wo.note:'')+'）'):'')];
   });
   try{
     await ensureXLSX();
@@ -15126,11 +15131,12 @@ function ariMgLines(x){
       pm:(l.pm==='rate'?'rate':undefined),rate:(l.pm==='rate'?(Number(l.rate)||0):undefined),cur:l.cur||'',note:l.note||''};
   }).filter(function(l){return (l.name||'').trim()&&(Number(l.price)||0)!==0;});
 }
+function ariMgIsReopen(x){return !!(x&&(x.reopenOf||/^🔁 (冲销重开|合并发票)/.test(String(x.note||''))));}
 function ariMgStubWhy(x){
   if(!x||x.deleted)return '记录不存在';
   if(x.invNo)return '已开票';
   if(x.cancelledBy||x.storno)return '已冲销';
-  if(x.extra)return '追加开票或冲销重开的待开票，请单独登记';
+  if(x.extra&&!ariMgIsReopen(x))return '追加开票的待开票，请单独登记';
   const L=ariMgLines(x);
   if(!L.length)return '没有服务明细，请单独登记';
   if(L.some(function(l){return l.cur&&l.cur!==(x.currency||'EUR');}))return '明细里有其他币种，请单独登记';
@@ -15470,9 +15476,117 @@ function ariMergeOpen(custPre){
   renderList();
 }
 window.ariMergeOpen=ariMergeOpen;window.ariMgPlan=ariMgPlan;window.ariMgApply=ariMgApply;window.ariMgSibs=ariMgSibs;window.ariMgAoa=ariMgAoa;window.ariMgTsv=ariMgTsv;
-window.ariMgUndo=ariMgUndo;window.ariMgUndoWhy=ariMgUndoWhy;window.ariMgStorno=ariMgStorno;window.ariMgStubWhy=ariMgStubWhy;window.cliMergeBill=cliMergeBill;
+window.ariMgUndo=ariMgUndo;window.ariMgUndoWhy=ariMgUndoWhy;window.ariMgStorno=ariMgStorno;window.ariMgStubWhy=ariMgStubWhy;window.ariMgIsReopen=ariMgIsReopen;window.cliMergeBill=cliMergeBill;
 window.ariMgBankCands=ariMgBankCands;window.ariPaidGet=function(x){return ariPaid(x);};window.dunCandsGet=function(){return dunCands();};window.pPickRenderRun=function(){return pPickRender();};window.ariMgBankExpand=ariMgBankExpand;
 if($('ariMergeBtn'))$('ariMergeBtn').onclick=function(){ariMergeOpen();};
+
+const ARI_WO_MAX=50;
+const ARI_WO_KIND={fee:'银行手续费',fx:'汇率 / 尾差',waive:'同意免除'};
+function ariWoInfo(x){
+  if(!x||x.deleted||!x.invNo||x.storno||x.cancelledBy||x.settledManual||x.wo)return null;
+  const g=Number(x.gross)||0;if(g<=0)return null;
+  const paid=ariPaid(x);const open=Math.round((g-paid)*100)/100;
+  if(paid<=0.005||open<=0.005)return null;
+  return {open:open,paid:paid,gross:g,cur:x.currency||'EUR',ok:open<=ARI_WO_MAX+0.005};
+}
+function ariWoLastCash(x){const pi=ariPayInfo(x);const l=(pi.list||[]).filter(function(e){return !e.wo;});return l.length?l.reduce(function(a,b){return a.date>b.date?a:b;}).date:'';}
+async function ariWoApply(id,kind,note){
+  if(!(session&&session.role==='finance')||isRO())throw new Error('只有财务可以做差额核销');
+  const x=ariItems.find(function(y){return y.id===id&&!y.deleted;});if(!x)throw new Error('记录不存在');
+  const info=ariWoInfo(x);if(!info)throw new Error('这张发票不能做差额核销（须已开票、已收到部分款、还有未清余额）');
+  if(!info.ok)throw new Error('剩余未清 '+fmt(info.open)+' '+info.cur+'，超过差额核销上限 '+ARI_WO_MAX+'，请核实客户付款');
+  if(!ARI_WO_KIND[kind])throw new Error('请选择核销原因');
+  note=String(note||'').trim();if(kind==='waive'&&!note)throw new Error('同意免除请写明说明（谁同意的、为什么）');
+  const now=Date.now();
+  x.wo={amt:info.open,kind:kind,note:note,by:session.name,at:now,date:ariWoLastCash(x)||todayStr()};
+  (x.comments=x.comments||[]).push({author:session.name,role:'finance',time:now,text:'≈ 差额核销 '+fmt(info.open)+' '+info.cur+'（'+ARI_WO_KIND[kind]+(note?'：'+note:'')+'）。已到账 '+fmt(info.paid)+'，发票 '+fmt(info.gross)+'；这笔不是到账，只把发票结清。'});
+  x._up=now;
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  return {amt:info.open};
+}
+async function ariWoUndo(id,reason){
+  if(!(session&&session.role==='finance')||isRO())throw new Error('只有财务可以撤销差额核销');
+  const x=ariItems.find(function(y){return y.id===id&&!y.deleted;});if(!x||!x.wo)throw new Error('这张发票没有差额核销');
+  reason=String(reason||'').trim();if(!reason)throw new Error('请填写撤销原因');
+  const w=x.wo,now=Date.now();
+  (x.woLog=x.woLog||[]).push(Object.assign({},w,{undoBy:session.name,undoAt:now,undoReason:reason}));
+  delete x.wo;
+  (x.comments=x.comments||[]).push({author:session.name,role:'finance',time:now,text:'↶ 撤销差额核销 '+fmt(w.amt)+' '+(x.currency||'EUR')+'（原因：'+reason+'）'});
+  x._up=now;
+  try{alcInvalidate();}catch(e){}
+  await ariSaveAll();
+  return true;
+}
+function ariWoOvl(id,inner){
+  const old=document.getElementById(id);if(old)old.remove();
+  const ovl=document.createElement('div');ovl.id=id;ovl.style.cssText='position:fixed;inset:0;background:rgba(20,28,26,.45);z-index:2400;display:flex;align-items:center;justify-content:center';
+  const card=document.createElement('div');card.style.cssText='background:var(--card,#fff);border-radius:14px;padding:20px 22px;width:min(500px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:13px';
+  card.innerHTML=inner;ovl.appendChild(card);document.body.appendChild(ovl);
+  const close=function(){ovl.remove();};ovl.onclick=function(e){if(e.target===ovl)close();};
+  return close;
+}
+function ariWoOpen(x){
+  const info=ariWoInfo(x);if(!info)return;
+  let h='<div style="font-weight:700;font-size:15px;margin-bottom:8px">≈ 差额核销</div>'+
+    '<div style="margin-bottom:8px"><span>发票</span> <b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b> · '+esc(x.customer||'—')+(x.orderNo?' · '+esc(x.orderNo):'')+'</div>'+
+    '<div style="background:var(--n-wash);border-radius:8px;padding:8px 10px;margin-bottom:10px"><span>发票含税</span> '+fmt(info.gross)+' · <span>已到账</span> '+fmt(info.paid)+' · <span>剩余未清</span> <b>'+fmt(info.open)+'</b> '+esc(info.cur)+'</div>';
+  if(!info.ok){
+    h+='<div style="color:var(--bad);margin:10px 0">'+'剩余未清超过差额核销上限（'+ARI_WO_MAX+'），不能核销。请先核实客户是否少付，需要时联系客户补付或走冲销。'+'</div><div style="text-align:right"><button class="btn-ghost" id="ariWoCancel" type="button">关闭</button></div>';
+  }else{
+    h+='<div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px">'+'把剩余的小额差额核销掉，发票变「已收讫（差额核销）」。这不是到账：到账记录、银行流水不变。sevDesk 里请同样按手续费 / 尾差结清这张发票。'+'</div>'+
+      '<div class="field"><label for="ariWoKind">核销原因</label><select id="ariWoKind"><option value="">请选择</option><option value="fee">银行手续费</option><option value="fx">汇率 / 尾差</option><option value="waive">同意免除</option></select></div>'+
+      '<div class="field"><label for="ariWoNote">说明（选「同意免除」时必填）</label><input id="ariWoNote" type="text" placeholder="例如：客户付款被中间行扣费"></div>'+
+      '<div id="ariWoErr" style="display:none;color:var(--bad);font-size:12.5px;margin:6px 0"></div>'+
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn-ghost" id="ariWoCancel" type="button">取消</button><button class="btn-add" id="ariWoOk" type="button">核销 '+fmt(info.open)+' '+esc(info.cur)+'</button></div>';
+  }
+  const close=ariWoOvl('ariWoOvl',h);document.getElementById('ariWoCancel').onclick=close;
+  if(!info.ok)return;
+  const err=document.getElementById('ariWoErr');
+  document.getElementById('ariWoOk').onclick=async function(){
+    err.style.display='none';const b=this;b.disabled=true;
+    try{await ariWoApply(x.id,document.getElementById('ariWoKind').value,document.getElementById('ariWoNote').value);close();toast('差额已核销');try{renderARI();}catch(e){}}
+    catch(e){err.textContent=(e&&e.message)||String(e);err.style.display='block';b.disabled=false;}
+  };
+}
+function ariWoUndoOpen(x){
+  if(!x||!x.wo)return;
+  const h='<div style="font-weight:700;font-size:15px;margin-bottom:8px">↶ 撤销差额核销</div>'+
+    '<div style="margin-bottom:10px"><span>发票</span> <b style="font-family:var(--font-num)">'+esc(x.invNo)+'</b> · <span>核销</span> '+fmt(x.wo.amt)+' '+esc(x.currency||'EUR')+'（'+esc(ARI_WO_KIND[x.wo.kind]||'')+'）</div>'+
+    '<div class="field"><label for="ariWoUndoReason">撤销原因（必填）</label><input id="ariWoUndoReason" type="text" placeholder="例如：客户已补付差额"></div>'+
+    '<div id="ariWoUndoErr" style="display:none;color:var(--bad);font-size:12.5px;margin:6px 0"></div>'+
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn-ghost" id="ariWoUndoCancel" type="button">取消</button><button class="btn-sm danger" id="ariWoUndoOk" type="button">撤销核销</button></div>';
+  const close=ariWoOvl('ariWoUndoOvl',h);document.getElementById('ariWoUndoCancel').onclick=close;
+  const err=document.getElementById('ariWoUndoErr');
+  document.getElementById('ariWoUndoOk').onclick=async function(){
+    err.style.display='none';const b=this;b.disabled=true;
+    try{await ariWoUndo(x.id,document.getElementById('ariWoUndoReason').value);close();toast('已撤销差额核销');try{renderARI();}catch(e){}}
+    catch(e){err.textContent=(e&&e.message)||String(e);err.style.display='block';b.disabled=false;}
+  };
+}
+
+function ariWoBtns(x,act,left){
+  const fin=session&&session.role==='finance'&&!isRO();
+  if(x.wo&&!x.deleted){
+    const a=ariWoAmt(x);
+    const box=document.createElement('div');box.className='ari-wo-box';
+    box.style.cssText='margin:8px 0;padding:8px 12px;border:1px solid var(--warn-line,#E5C98A);border-radius:10px;background:var(--warn-bg,#FBF3E2);font-size:12.5px';
+    box.innerHTML='≈ <b>'+'差额核销'+'</b> '+fmt(a>0.005?a:x.wo.amt)+' '+esc(x.currency||'EUR')+' · '+esc(ARI_WO_KIND[x.wo.kind]||'')+(x.wo.note?'：'+esc(x.wo.note):'')+' · '+esc(x.wo.by||'')+' '+esc(x.wo.at?new Date(x.wo.at).toLocaleDateString('zh-CN'):'')+
+      (a<=0.005?'<br><span style="color:var(--ink-soft)">'+'客户已付清，这笔核销目前没有生效。'+'</span>':'');
+    box.onclick=function(e){e.stopPropagation();};
+    left.appendChild(box);
+    if(fin){const b=document.createElement('button');b.className='btn-sm';b.textContent='↶ 撤销差额核销';b.onclick=function(e){e.stopPropagation();ariWoUndoOpen(x);};act.appendChild(b);}
+    return;
+  }
+  if(!fin)return;
+  const info=ariWoInfo(x);if(!info)return;
+  const b=document.createElement('button');b.className='btn-sm';b.textContent='≈ 差额核销';
+  b.title=info.ok?'剩余 '+fmt(info.open)+' '+info.cur+'：银行手续费、汇率尾差等小额差额，核销后发票结清（不是到账）':'剩余未清超过上限 '+ARI_WO_MAX+'，不能核销';
+  b.onclick=function(e){e.stopPropagation();ariWoOpen(x);};
+  act.appendChild(b);
+}
+window.ariWoInfo=ariWoInfo;window.ariWoApply=ariWoApply;window.ariWoUndo=ariWoUndo;window.ariWoOpen=ariWoOpen;window.ariWoUndoOpen=ariWoUndoOpen;window.ARI_WO_MAX=ARI_WO_MAX;
+window.ariWoProbe=function(x){return {last:x?ariPayInfo(x).last:"",payAlloc:function(pid){const p=payments.find(function(q){return q.id===pid;});return p?payAllocSum(p):null;},cands:ariMgCandidates()};};
 
 const HR_PATH=DB_PREFIX+'img-hr/state';
 const HR_KEY='img-hr-state';
@@ -19287,7 +19401,230 @@ Object.assign(I18N,{
 "复制正文":{en:"Copy text",de:"Text kopieren"},
 "只生成邮件和 PDF，不会修改订单。我的邮箱/电话、该供应商的付款条件和邮箱会记住，下次自动带出。":{en:"Only creates e-mail and PDF; the order is not changed. Your contact data and the payment terms of this supplier are remembered.",de:"Erstellt nur E-Mail und PDF; der Auftrag bleibt unverändert. Ihre Kontaktdaten und die Zahlungsbedingung des Lieferanten werden gespeichert."},
 "公司资料（单据页脚）":{en:"Company data (document footer)",de:"Firmendaten (Dokumentfuß)"},
-"IMG Europe 增值税号（USt-IdNr.）":{en:"IMG Europe VAT ID (USt-IdNr.)",de:"IMG Europe USt-IdNr."},
+"IMG Europe 增值税号（USt-IdNr.）":{en:"IMG Europe VAT ID (USt-IdNr.)",de:"IMG Europe USt-IdNr."}
+});
+I18N_RULES.push(
+[/^按创建月份统计；滞留\ =\ 未完结且超\ (\d+(?:[.,]\d+)?)\ 天无任何操作$/,{en:"By creation month; stalled = open and no action for $1 days",de:"Nach Anlagemonat; liegend = offen und $1 Tage ohne Aktion"}],
+[/^。顺序：①\ 干跑\ →\ ②\ 快照\ →\ ③\ 写入\ v(\d+(?:[.,]\d+)?)\ →\ ④\ 切换；任何时候可\ ⑤\ 回滚到\ v(\d+(?:[.,]\d+)?)（v(\d+(?:[.,]\d+)?)\ 下每次保存都影子写回\ v(\d+(?:[.,]\d+)?)，回滚不丢数据）。$/,{en:". Order: ① dry run → ② snapshot → ③ write v$1 → ④ switch; ⑤ rollback to v$2 anytime (v$3 shadow-writes v$4, nothing lost).",de:". Reihenfolge: ① Testlauf → ② Snapshot → ③ v$1 schreiben → ④ umschalten; ⑤ jederzeit zurück auf v$2."}],
+[/^年假额度=本年额度（入职年按整月\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\ 折算的建议值，可手改）＋上年结转。加班折休按$/,{en:"Leave = this year's quota (pro-rated $1/$2 in the entry year, editable) + carry-over. Overtime converts at",de:"Urlaub = Jahreskontingent (Eintrittsjahr anteilig $1/$2, änderbar) + Übertrag. Überstunden mit"}],
+[/^📍\ 派送费须填写收发货地址（收货地址最多(\d+(?:[.,]\d+)?)个）$/,{en:"📍 Delivery needs pickup and delivery addresses (max $1 delivery)",de:"📍 Zustellung braucht Abhol- und Lieferadresse (max. $1 Lieferadressen)"}],
+[/^供应商询价比价（(\d+(?:[.,]\d+)?)）·\ 金额可留空=待报价\ ·\ 选定自动推进「③供应商已确认」$/,{en:"Supplier quotes ($1) · empty amount = pending · selecting advances ③",de:"Lieferantenangebote ($1) · leer = ausstehend · Auswahl = Schritt ③"}],
+[/^折扣：按此比例减价　费率：按基数取此比例（如燃油附加\ (\d+(?:[.,]\d+)?)%）$/,{en:"Discount: reduce by this % · Rate: take this % of the base (e.g. fuel surcharge $1%)",de:"Rabatt: um diesen % senken · Satz: % der Basis (z. B. Dieselzuschlag $1%)"}],
+[/^折扣填正数（如\ (\d+(?:[.,]\d+)?)=\-(\d+(?:[.,]\d+)?)%）·\ 附加费填负数（如燃油附加\ (\d+(?:[.,]\d+)?)%\ 填\ \-(\d+(?:[.,]\d+)?)\ →\ 金额×(\d+(?:[.,]\d+)?)）$/,{en:"Discount as positive ($1=-$2%) · surcharge as negative (fuel $3% → -$4)",de:"Rabatt positiv ($1=-$2%) · Zuschlag negativ (Diesel $3% → -$4)"}],
+[/^单价·净额（可输入\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ 或\ (\d+(?:[.,]\d+)?)）$/,{en:"Unit price net ($1,$2 or $3)",de:"Einzelpreis netto ($1,$2 oder $3)"}],
+[/^再加一个收货地址（最多(\d+(?:[.,]\d+)?)个）$/,{en:"Add another delivery address (max $1)",de:"Weitere Lieferadresse (max. $1)"}],
+[/^复制\ IMGM(\d+(?:[.,]\d+)?)$/,{en:"Copy IMGM$1",de:"IMGM$1 kopieren"}],
+[/^整表\ JSON（v(\d+(?:[.,]\d+)?)）$/,{en:"Whole-table JSON (v$1)",de:"Gesamt-JSON (v$1)"}],
+[/^③\ 写入\ v(\d+(?:[.,]\d+)?)$/,{en:"③ Write v$1",de:"③ v$1 schreiben"}],
+[/^第(\d+(?:[.,]\d+)?)周$/,{en:"Week $1",de:"Woche $1"}],
+[/^近(\d+(?:[.,]\d+)?)个月$/,{en:"Last $1 months",de:"Letzte $1 Monate"}],
+[/^(\d+(?:[.,]\d+)?)天内到期$/,{en:"Due within $1 days",de:"Fällig in $1 Tagen"}],
+[/^(\d+(?:[.,]\d+)?)\ 条$/,{en:"$1 rows",de:"$1 Zeilen"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ →\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ (\d+(?:[.,]\d+)?)\ 个工作日$/,{en:"$1-$2-$3 → $4-$5-$6 · $7 working days",de:"$1-$2-$3 → $4-$5-$6 · $7 Arbeitstage"}],
+[/^⏱\ 滞留单\(>(\d+(?:[.,]\d+)?)天未动\)$/,{en:"⏱ Stalled (>$1d idle)",de:"⏱ Liegend (>$1T ohne Aktion)"}],
+[/^⚠\ 连续\ ≥(\d+(?:[.,]\d+)?)\ 个工作日：请补交\ AU\ 病假证明$/,{en:"⚠ ≥$1 consecutive working days: please submit the AU certificate",de:"⚠ ≥$1 Arbeitstage in Folge: bitte AU nachreichen"}],
+[/^平台每日自动在云端保留一份快照（最多\ (\d+(?:[.,]\d+)?)\ 份\ \/\ (\d+(?:[.,]\d+)?)\ 天），可回滚到任意一份。$/,{en:"A cloud snapshot is kept daily (max $1 / $2 days); any can be restored.",de:"Täglicher Cloud-Snapshot (max. $1 / $2 Tage); jeder wiederherstellbar."}],
+[/^AR\/AP\ 账龄分桶\ \+\ DSO\/DPO\ \+\ 近(\d+(?:[.,]\d+)?)个月趋势（只读分析）$/,{en:"AR/AP aging buckets + DSO/DPO + $1-month trend (read-only)",de:"Fälligkeitsklassen + DSO/DPO + $1-Monats-Trend (nur lesen)"}],
+[/^未来(\d+(?:[.,]\d+)?)周现金流预测：应收到期流入\ −\ 应付到期流出（只读分析）$/,{en:"$1-week cash forecast: AR inflow − AP outflow (read-only)",de:"$1-Wochen-Cashflow: Zuflüsse − Abflüsse (nur lesen)"}],
+[/^按服务项汇总历史成本（应付成本明细）：近(\d+(?:[.,]\d+)?)个月\/全部的笔数、中位、区间与主要供应商——询价时参考$/,{en:"Historical cost per service (AP lines): count, median, range and main suppliers for last $1/all months — for quoting",de:"Historische Kosten je Leistung: Anzahl, Median, Spanne, Hauptlieferanten ($1 Monate/alle) — für Anfragen"}],
+[/^例如：上海→汉堡\ 整柜\ (\d+(?:[.,]\d+)?)HQ\ ×(\d+(?:[.,]\d+)?)，(\d+(?:[.,]\d+)?)月底提货$/,{en:"e.g. Shanghai→Hamburg FCL $1HQ ×$2, pickup end of month $3",de:"z. B. Shanghai→Hamburg FCL $1HQ ×$2, Abholung Ende Monat $3"}],
+[/^例如：追加滞港费\ (\d+(?:[.,]\d+)?)\ EUR\ \+\ 查验费\ (\d+(?:[.,]\d+)?)\ EUR$/,{en:"e.g. add demurrage $1 EUR + inspection $2 EUR",de:"z. B. Standgeld $1 EUR + Beschau $2 EUR"}],
+[/^例如：派送费应为\ (\d+(?:[.,]\d+)?)\ EUR，误开成\ (\d+(?:[.,]\d+)?)，请冲销后按\ (\d+(?:[.,]\d+)?)\ 重开$/,{en:"e.g. delivery should be $1 EUR, invoiced $2; cancel and re-issue at $3",de:"z. B. Zustellung $1 EUR, berechnet $2; stornieren und mit $3 neu ausstellen"}],
+[/^例如：(\d+(?:[.,]\d+)?)月底集中付款批次$/,{en:"e.g. month-$1 payment batch",de:"z. B. Sammelzahlung Ende Monat $1"}],
+[/^例如：IMG\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"e.g. IMG-$1-$2",de:"z. B. IMG-$1-$2"}],
+[/^例如：(\d+(?:[.,]\d+)?)\ 月海运费$/,{en:"e.g. month $1 ocean freight",de:"z. B. Seefracht Monat $1"}],
+[/^(\d+(?:[.,]\d+)?)，负数表示\ Credit\ Note\ \/\ 红字冲抵$/,{en:"$1; negative = credit note",de:"$1; negativ = Gutschrift"}],
+[/^🟡\ 数据健康中心\ ·\ (\d+(?:[.,]\d+)?)\ 项待处理（(\d+(?:[.,]\d+)?)\ 严重\ \/\ (\d+(?:[.,]\d+)?)\ 提醒）$/,{en:"🟡 Data health · $1 open ($2 critical / $3 warnings)",de:"🟡 Datenprüfung · $1 offen ($2 kritisch / $3 Hinweise)"}],
+[/^👥\ 客户档案（(\d+(?:[.,]\d+)?)）$/,{en:"👥 Customers ($1)",de:"👥 Kunden ($1)"}],
+[/^🚚\ 供应商档案（(\d+(?:[.,]\d+)?)）$/,{en:"🚚 Suppliers ($1)",de:"🚚 Lieferanten ($1)"}],
+[/^🏷️\ 服务项目库（(\d+(?:[.,]\d+)?)）$/,{en:"🏷️ Service library ($1)",de:"🏷️ Leistungskatalog ($1)"}],
+[/^费率\ (\d+(?:[.,]\d+)?)%\ =\ (\d+(?:[.,]\d+)?)$/,{en:"Rate $1% = $2",de:"Satz $1% = $2"}],
+[/^基数\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ×\ (\d+(?:[.,]\d+)?)%\ =\ (\d+(?:[.,]\d+)?)$/,{en:"Base $1,$2 × $3% = $4",de:"Basis $1,$2 × $3% = $4"}],
+[/^DSO\/DPO\ =\ 余额\ ÷\ 近(\d+(?:[.,]\d+)?)天开票额\ ×\ (\d+(?:[.,]\d+)?)（EUR\ 口径）；分桶按到期日的逾期天数$/,{en:"DSO/DPO = balance ÷ invoiced last $1 days × $2 (EUR); buckets by days past due",de:"DSO/DPO = Saldo ÷ Rechnungen $1 Tage × $2 (EUR); Klassen nach Verzugstagen"}],
+[/^💧\ 现金流预测（(\d+(?:[.,]\d+)?)周）$/,{en:"💧 Cash forecast ($1 weeks)",de:"💧 Cashflow-Prognose ($1 Wochen)"}],
+[/^期初现金（默认取配置，截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)；此处改动仅本次）$/,{en:"Opening cash (from settings, as of $1-$2-$3; changes here are temporary)",de:"Anfangsbestand (aus Einstellungen, Stand $1-$2-$3; Änderung nur hier)"}],
+[/^(\d+(?:[.,]\d+)?)周以后：流入\ (\d+(?:[.,]\d+)?)\ \/\ 流出\ (\d+(?:[.,]\d+)?)。口径：按到期日；已逾期应收视为可立即催收；未含未开票订单与预收余额。$/,{en:"Beyond $1 weeks: inflow $2 / outflow $3. By due date; overdue AR counted as collectible now; uninvoiced orders and prepayments excluded.",de:"Nach $1 Wochen: Zufluss $2 / Abfluss $3. Nach Fälligkeit; Überfälliges sofort; ohne unberechnete Aufträge/Vorauszahlungen."}],
+[/^口径：已剔除代垫（代垫收入\ €(\d+(?:[.,]\d+)?)\ \/\ 代垫成本\ €(\d+(?:[.,]\d+)?)\ 不计入）——看到的是真实服务毛利率$/,{en:"Excludes pass-through items (revenue €$1 / cost €$2) — the true service margin",de:"Ohne durchlaufende Posten (Umsatz €$1 / Kosten €$2) — echte Dienstleistungsmarge"}],
+[/^⚠\ 预警发票（(\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)）$/,{en:"⚠ Alert invoices ($1 / $2)",de:"⚠ Warn-Rechnungen ($1 / $2)"}],
+[/^清提派\ —\ ·\ 卡车派送\ (\d+(?:[.,]\d+)?)%\ 毛利率$/,{en:"Customs & delivery — · Trucking $1% margin",de:"Zoll & Zustellung — · LKW $1% Marge"}],
+[/^⏳\ 待审批（(\d+(?:[.,]\d+)?)）$/,{en:"⏳ Pending ($1)",de:"⏳ Offen ($1)"}],
+[/^卡车派送\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)：(\d+(?:[.,]\d+)?)%（收入\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)）$/,{en:"Trucking $1-$2: $3% (revenue $4,$5)",de:"LKW $1-$2: $3% (Umsatz $4,$5)"}],
+[/^未清余额÷近(\d+(?:[.,]\d+)?)天开票×(\d+(?:[.,]\d+)?)$/,{en:"Open ÷ invoiced last $1 days × $2",de:"Offen ÷ Rechnungen $1 Tage × $2"}],
+[/^（集中度偏高）\ ·\ 标签：负毛利\ \/\ 低毛利\(<(\d+(?:[.,]\d+)?)%\)\ \/\ 逾期多\(≥(\d+(?:[.,]\d+)?)%\)\ \/\ 回款慢\(>(\d+(?:[.,]\d+)?)天\)\ \/\ 冲销多\(≥(\d+(?:[.,]\d+)?)%\)\ ·\ 点表头排序$/,{en:"(high concentration) · tags: negative / low margin (<$1%) / often overdue (≥$2%) / slow payer (>$3d) / many cancellations (≥$4%) · click headers to sort",de:"(hohe Konzentration) · Tags: negativ / niedrige Marge (<$1%) / oft überfällig (≥$2%) / langsam (>$3T) / viele Stornos (≥$4%) · Spalten sortierbar"}],
+[/^=\ (\d+(?:[.,]\d+)?)\ 个工作日（已跳过周末与\ NRW\ 法定假日）$/,{en:"= $1 working days (weekends & NRW holidays skipped)",de:"= $1 Arbeitstage (ohne Wochenenden & NRW-Feiertage)"}],
+[/^我已\/将开具\ AU\ 病假证明（连续\ ≥(\d+(?:[.,]\d+)?)\ 个工作日必需）$/,{en:"I have/will provide an AU certificate (required from $1 consecutive working days)",de:"AU liegt vor/wird nachgereicht (ab $1 Arbeitstagen Pflicht)"}],
+[/^可直接附上\ AU（PDF\/JPG\/PNG\ ≤(\d+(?:[.,]\d+)?)MB，也可事后补传）$/,{en:"Attach the AU now (PDF/JPG/PNG ≤$1MB) or later",de:"AU jetzt anhängen (PDF/JPG/PNG ≤$1MB) oder später"}],
+[/^备注（可选，如：Christina\ 休产假至\ (\d+(?:[.,]\d+)?)\ 月）$/,{en:"Note (optional, e.g. on parental leave until month $1)",de:"Notiz (optional, z. B. Elternzeit bis Monat $1)"}],
+[/^(\d+(?:[.,]\d+)?)\ 年\ (\d+(?:[.,]\d+)?)\ 月$/,{en:"$1/$2",de:"$1/$2"}],
+[/^提交于\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\ (\d+(?:[.,]\d+)?):(\d+(?:[.,]\d+)?):(\d+(?:[.,]\d+)?)$/,{en:"Submitted $1/$2/$3 $4:$5:$6",de:"Eingereicht $1/$2/$3 $4:$5:$6"}],
+[/^(\d+(?:[.,]\d+)?)\ 年$/,{en:"$1",de:"$1"}],
+[/^导出\ (\d+(?:[.,]\d+)?)\ 年度\ Excel$/,{en:"Export $1 Excel",de:"Excel $1 exportieren"}],
+[/^财务视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Finance view · $1-$2-$3",de:"Buchhaltungssicht · $1-$2-$3"}],
+[/^业务视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Sales view · $1-$2-$3",de:"Vertriebssicht · $1-$2-$3"}],
+[/^管理层只读视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Management view · $1-$2-$3",de:"Managementsicht · $1-$2-$3"}],
+[/^(\d+(?:[.,]\d+)?)\ 张待催收$/,{en:"$1 to chase",de:"$1 zu mahnen"}],
+[/^(\d+(?:[.,]\d+)?)\ 张已过账期$/,{en:"$1 past due",de:"$1 überfällig"}],
+[/^近(\d+(?:[.,]\d+)?)个月已结清发票的平均回款天数走势$/,{en:"Avg collection days of settled invoices, last $1 months",de:"Ø Zahlungsdauer beglichener Rechnungen, $1 Monate"}],
+[/^近(\d+(?:[.,]\d+)?)个月已付清发票的平均付款天数走势$/,{en:"Avg payment days of paid invoices, last $1 months",de:"Ø Zahlungsdauer bezahlter Rechnungen, $1 Monate"}],
+[/^逾期最久的应收（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Longest overdue (top $1)",de:"Am längsten überfällig (Top $1)"}],
+[/^加急待付（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Urgent to pay (top $1)",de:"Eilig (Top $1)"}],
+[/^待财务录入（前\ (\d+(?:[.,]\d+)?)）$/,{en:"To enter (top $1)",de:"Zu erfassen (Top $1)"}],
+[/^(\d+(?:[.,]\d+)?)周现金最低点$/,{en:"$1-week cash low",de:"$1-Wochen-Tiefstand"}],
+[/^我的超期未开票（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My overdue to invoice (top $1)",de:"Meine überfälligen Rechnungen (Top $1)"}],
+[/^我的在途与异常（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My in-transit & issues (top $1)",de:"Unterwegs & Probleme (Top $1)"}],
+[/^我的客户逾期（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My customers overdue (top $1)",de:"Meine Kunden überfällig (Top $1)"}],
+[/^近期开票·待发客户（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Recently invoiced · to send (top $1)",de:"Neu berechnet (Top $1)"}],
+[/^沟通备注（(\d+(?:[.,]\d+)?)）$/,{en:"Notes ($1)",de:"Notizen ($1)"}],
+[/^·\ (\d+(?:[.,]\d+)?)\ 滞留$/,{en:"· $1 stalled",de:"· $1 liegend"}],
+[/^成本明细（(\d+(?:[.,]\d+)?)\ 项）$/,{en:"Cost lines ($1)",de:"Kostenpositionen ($1)"}],
+[/^(\d+(?:[.,]\d+)?)\ 个附件$/,{en:"$1 attachments",de:"$1 Anhänge"}],
+[/^截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 只读$/,{en:"As of $1-$2-$3 · read-only",de:"Stand $1-$2-$3 · nur lesen"}],
+[/^截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ EUR\ ·\ 只读$/,{en:"As of $1-$2-$3 · EUR · read-only",de:"Stand $1-$2-$3 · EUR · nur lesen"}],
+[/^近(\d+(?:[.,]\d+)?)个月趋势（EUR）$/,{en:"$1-month trend (EUR)",de:"$1-Monats-Trend (EUR)"}],
+[/^按客户回款习惯（(\d+(?:[.,]\d+)?)\ 家有历史）$/,{en:"By customer habit ($1 with history)",de:"Nach Kundengewohnheit ($1 mit Historie)"}],
+[/^(\d+(?:[.,]\d+)?)周预计流入$/,{en:"$1-week inflow",de:"Zufluss $1 Wochen"}],
+[/^(\d+(?:[.,]\d+)?)周预计流出（含固定\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)）$/,{en:"$1-week outflow (incl. fixed $2,$3)",de:"Abfluss $1 Wochen (inkl. fix $2,$3)"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 大表口径\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · read-only",de:"$1-$2-$3 bis $4-$5-$6 · nur lesen"}],
+[/^阈值\ (\d+(?:[.,]\d+)?)%$/,{en:"Threshold $1%",de:"Schwelle $1%"}],
+[/^按客户（前(\d+(?:[.,]\d+)?)）$/,{en:"By customer (top $1)",de:"Nach Kunde (Top $1)"}],
+[/^环比上月\ ·\ 近(\d+(?:[.,]\d+)?)个月走势$/,{en:"vs last month · $1-month trend",de:"ggü. Vormonat · $1-Monats-Verlauf"}],
+[/^(\d+(?:[.,]\d+)?)\ 单未完结（EUR\ 售价合计）$/,{en:"$1 open orders (EUR price total)",de:"$1 offene Aufträge (EUR Preissumme)"}],
+[/^期初\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 固定支出\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)$/,{en:"Opening $1,$2 · fixed $3,$4",de:"Anfang $1,$2 · fix $3,$4"}],
+[/^逾期应收\ (\d+(?:[.,]\d+)?)\ ·\ 点开账龄$/,{en:"Overdue AR $1 · open aging",de:"Überfällig $1 · Fälligkeit öffnen"}],
+[/^前\ (\d+(?:[.,]\d+)?)\ 客户占比$/,{en:"Top $1 customer share",de:"Top-$1-Kundenanteil"}],
+[/^(\d+(?:[.,]\d+)?)\ 家客户\ ·\ (\d+(?:[.,]\d+)?)\ 家带风险标签\ ·\ 集中度偏高$/,{en:"$1 customers · $2 flagged · high concentration",de:"$1 Kunden · $2 markiert · hohe Konzentration"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 大表口径\ ·\ 剔除代垫\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · excl. pass-through · read-only",de:"$1-$2-$3 bis $4-$5-$6 · ohne durchl. Posten · nur lesen"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ (\d+(?:[.,]\d+)?)\ 家\ ·\ 剔除代垫\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · $7 customers · excl. pass-through",de:"$1-$2-$3 bis $4-$5-$6 · $7 Kunden · ohne durchl. Posten"}],
+[/^·\ 前\ (\d+(?:[.,]\d+)?)\ 客户占比$/,{en:"· top $1 share",de:"· Top-$1-Anteil"}],
+[/^超\ (\d+(?:[.,]\d+)?)\ 天未推进$/,{en:"> $1 days idle",de:"> $1 Tage ohne Fortschritt"}],
+[/^(\d+(?:[.,]\d+)?)\ 待批$/,{en:"$1 pending",de:"$1 offen"}],
+[/^(\d+(?:[.,]\d+)?)\ 年假$/,{en:"$1 leave",de:"$1 Urlaub"}],
+[/^额度\ (\d+(?:[.,]\d+)?)\ ·\ 已批\ (\d+(?:[.,]\d+)?)$/,{en:"Quota $1 · approved $2",de:"Anspruch $1 · genehmigt $2"}],
+[/^(\d+(?:[.,]\d+)?)\ 年已确认$/,{en:"$1 confirmed",de:"$1 bestätigt"}],
+[/^(\d+(?:[.,]\d+)?)\ 小时$/,{en:"$1 h",de:"$1 Std."}],
+[/^已确认\ (\d+(?:[.,]\d+)?)\ h\ ·\ 已折休\ (\d+(?:[.,]\d+)?)\ 天$/,{en:"$1 h confirmed · $2 d taken",de:"$1 Std. bestätigt · $2 T genommen"}],
+[/^个滞留单超\ (\d+(?:[.,]\d+)?)\ 天未动（IMGB(\d+(?:[.,]\d+)?)）$/,{en:"stalled order(s) idle > $1 days (IMGB$2)",de:"liegende Aufträge > $1 Tage (IMGB$2)"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 按制作人\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · by creator · read-only",de:"$1-$2-$3 bis $4-$5-$6 · je Ersteller · nur lesen"}],
+[/^确认交接\ (\d+(?:[.,]\d+)?)\ 项$/,{en:"Confirm handover of $1 items",de:"$1 Positionen übergeben"}],
+[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4)",de:"$1 Anspruch (Vorschlag $2/$3/$4)"}],
+[/^税费代缴(\d+(?:[.,]\d+)?)%$/,{en:"Tax paid on behalf $1%",de:"Steuer verauslagt $1%"}],
+[/^(\d+(?:[.,]\d+)?)\ 笔待认领$/,{en:"$1 to claim",de:"$1 zuzuordnen"}],
+[/^本月毛利（(\d+(?:[.,]\d+)?)单可算）$/,{en:"Margin this month ($1 orders)",de:"Marge Monat ($1 Aufträge)"}],
+[/^(\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)\ 张$/,{en:"$1 / $2",de:"$1 / $2"}],
+[/^本月订单明细（(\d+(?:[.,]\d+)?)）$/,{en:"Orders this month ($1)",de:"Aufträge Monat ($1)"}],
+[/^张（N\-(\d+(?:[.,]\d+)?)），其中未结\ (\d+(?:[.,]\d+)?)\ 张。建议先把状态筛为「逾期」。$/,{en:"invoices (N-$1), $2 open. Filter status to \"overdue\" first.",de:"Rechnungen (N-$1), $2 offen. Erst nach „überfällig\" filtern."}],
+[/^中位数=这项服务"正常什么价"；区间=最低–最高；近(\d+(?:[.,]\d+)?)个月自\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)。点服务项名展开明细。$/,{en:"Median = the \"normal\" price; range = min–max; last $1 months since $2-$3-$4. Click a service for details.",de:"Median = „normaler\" Preis; Spanne = min–max; $1 Monate seit $2-$3-$4. Leistung anklicken für Details."}],
+[/^近(\d+(?:[.,]\d+)?)月笔数$/,{en:"Count $1m",de:"Anzahl $1M"}],
+[/^近(\d+(?:[.,]\d+)?)月中位$/,{en:"Median $1m",de:"Median $1M"}],
+[/^近(\d+(?:[.,]\d+)?)月区间$/,{en:"Range $1m",de:"Spanne $1M"}],
+[/^单（IMGM(\d+(?:[.,]\d+)?)、IMGB(\d+(?:[.,]\d+)?)）。先用月份\/阶段\/负责人\/搜索把范围缩到你要的，再执行。$/,{en:"orders (IMGM$1, IMGB$2). Narrow by month/step/owner/search first, then run.",de:"Aufträge (IMGM$1, IMGB$2). Erst eingrenzen, dann ausführen."}],
+[/^·\ (\d+(?:[.,]\d+)?)\ 张$/,{en:"· $1",de:"· $1"}],
+[/^·\ (\d+(?:[.,]\d+)?)\ 笔$/,{en:"· $1",de:"· $1"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 开票（未选月份，默认当月）$/,{en:"$1-$2 invoiced (no month selected; current month)",de:"$1-$2 berechnet (kein Monat gewählt; aktueller)"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 开票$/,{en:"$1-$2 invoiced",de:"$1-$2 berechnet"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 发票（未选月份，默认当月）$/,{en:"$1-$2 invoices (no month selected; current month)",de:"$1-$2 Rechnungen (kein Monat gewählt; aktueller)"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 发票$/,{en:"$1-$2 invoices",de:"$1-$2 Rechnungen"}],
+[/^·\ 回款率\ (\d+(?:[.,]\d+)?)%$/,{en:"· collection rate $1%",de:"· Zahlungsquote $1%"}],
+[/^·\ 付款率\ (\d+(?:[.,]\d+)?)%$/,{en:"· payment rate $1%",de:"· Zahlungsquote $1%"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 环比上月\ ·\ 近(\d+(?:[.,]\d+)?)个月走势\ ·\ 应收页「本期开票」为含税口径$/,{en:"$1-$2 · vs last month · $3-month trend · AR page \"invoiced in period\" is gross",de:"$1-$2 · ggü. Vormonat · $3-Monats-Verlauf · Debitorenseite „berechnet\" ist brutto"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 不含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 剔除代垫\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 环比上月$/,{en:"$1-$2 · gross $3,$4 · net $5,$6 · excl. pass-through $7,$8 · vs last month",de:"$1-$2 · brutto $3,$4 · netto $5,$6 · ohne durchl. Posten $7,$8 · ggü. Vormonat"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 不含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 环比上月$/,{en:"$1-$2 · gross $3,$4 · net $5,$6 · vs last month",de:"$1-$2 · brutto $3,$4 · netto $5,$6 · ggü. Vormonat"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 建单（未选月份，默认当月）$/,{en:"$1-$2 created (no month selected; current)",de:"$1-$2 angelegt (kein Monat gewählt; aktuell)"}],
+[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 建单$/,{en:"$1-$2 created",de:"$1-$2 angelegt"}],
+[/^单\ ·\ €\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)$/,{en:"orders · € $1,$2",de:"Aufträge · € $1,$2"}],
+[/^待处理\ ·\ 截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"To do · as of $1-$2-$3",de:"Offen · Stand $1-$2-$3"}],
+[/^显示停用（(\d+(?:[.,]\d+)?)）$/,{en:"Show inactive ($1)",de:"Inaktive anzeigen ($1)"}],
+[/^🚚\ 迁移到\ Storage（(\d+(?:[.,]\d+)?)\ 个，可中断续跑）$/,{en:"🚚 Migrate to Storage ($1 files, resumable)",de:"🚚 Nach Storage migrieren ($1 Dateien, fortsetzbar)"}],
+[/^（(\d+(?:[.,]\d+)?)\.(\d+(?:[.,]\d+)?)\ MB）·\ Storage$/,{en:"($1.$2 MB) · Storage",de:"($1.$2 MB) · Storage"}],
+[/^（(\d+(?:[.,]\d+)?)\ MB）。自\ v(\d+(?:[.,]\d+)?)\ 起新上传一律\ Storage\ 优先；数据库副本会拖慢快照与备份，建议迁完。$/,{en:"($1 MB). Since v$2 new uploads go to Storage first; database copies slow down snapshots and backups — migrate them.",de:"($1 MB). Seit v$2 gehen neue Uploads zuerst nach Storage; Datenbankkopien bremsen Snapshots/Sicherungen — bitte migrieren."}],
+[/^📦\ 上月凭证未归档（(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)）——月结完成后生成归档包并存网盘$/,{en:"📦 Last month ($1-$2) not archived — build the voucher pack after closing and save it to the drive",de:"📦 Vormonat ($1-$2) nicht archiviert — nach Abschluss Belegpaket erzeugen und ablegen"}],
+[/^已显示\ (\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)\ 条\ ·$/,{en:"Showing $1 / $2 ·",de:"Angezeigt $1 / $2 ·"}],
+[/^显示更多（剩余\ (\d+(?:[.,]\d+)?)）$/,{en:"Show more ($1 left)",de:"Mehr anzeigen ($1 übrig)"}],
+[/^(\d+(?:[.,]\d+)?)日$/,{en:"day $1",de:"$1."}],
+[/^⚠\ (\d+(?:[.,]\d+)?)\ 个附件尚无大陆副本（中国端暂不可下载）$/,{en:"⚠ $1 attachments without mainland copy (not downloadable from China yet)",de:"⚠ $1 Anhänge ohne Festland-Kopie (aus China noch nicht abrufbar)"}],
+[/^（(\d+(?:[.,]\d+)?)\ MB）。规则：≤(\d+(?:[.,]\d+)?)\ MB\ 存数据库（中国大陆直读），更大的走\ Storage\ 并由德国端自动生成大陆副本。$/,{en:"($1 MB). Rule: ≤$2 MB in the database (readable from mainland China); larger files go to Storage and the German side auto-creates a mainland copy.",de:"($1 MB). Regel: ≤$2 MB in der Datenbank (aus China lesbar); größere nach Storage, deutsche Seite erzeugt automatisch eine Festland-Kopie."}],
+[/^）。规则：≤(\d+(?:[.,]\d+)?)\ MB\ 存数据库（中国大陆直读），更大的走\ Storage\ 并由德国端自动生成大陆副本。$/,{en:"). Rule: ≤$1 MB in the database (readable from mainland China); larger files go to Storage and the German side auto-creates a mainland copy.",de:"). Regel: ≤$1 MB in der Datenbank (aus China lesbar); größere nach Storage, deutsche Seite erzeugt automatisch eine Festland-Kopie."}],
+[/^✓\ 一键确认已匹配（(\d+(?:[.,]\d+)?)）$/,{en:"✓ Confirm all matched ($1)",de:"✓ Alle Treffer bestätigen ($1)"}],
+[/^⚙\ 关键词规则（(\d+(?:[.,]\d+)?)）$/,{en:"⚙ Keyword rules ($1)",de:"⚙ Schlüsselwort-Regeln ($1)"}],
+[/^已导出\ (\d+(?:[.,]\d+)?)\ 笔（总部格式）$/,{en:"Exported $1 rows (HQ format)",de:"$1 Zeilen exportiert (Zentralen-Format)"}],
+[/^预览附件（(\d+(?:[.,]\d+)?)）$/,{en:"Preview attachment ($1)",de:"Anhang ansehen ($1)"}],
+[/^已跳过\ (\d+(?:[.,]\d+)?)\ 笔「按户名\+金额」匹配的流水，请逐笔核对后确认$/,{en:"Skipped $1 name+amount matches; verify and confirm them individually",de:"$1 Treffer nach Name+Betrag übersprungen; bitte einzeln prüfen und bestätigen"}],
+[/^平台未录入这些发票号：(\d+(?:[.,]\d+)?)——请先在应收\/应付录入$/,{en:"These invoice numbers are not in the platform: $1 — enter them under AR/AP first",de:"Diese Rechnungsnummern fehlen in der Plattform: $1 — zuerst unter Debitoren/Kreditoren erfassen"}],
+[/^(\d+(?:[.,]\d+)?)\ 张已付清\/已收讫，确认时仅关联流水号、不再重复记账$/,{en:"$1 already settled; confirming attaches the bank ref only, no duplicate booking",de:"$1 bereits beglichen; Bestätigen verknüpft nur die Bankreferenz, keine Doppelbuchung"}],
+[/^🧹\ 清理重复到账（(\d+(?:[.,]\d+)?)）$/,{en:"🧹 Clean duplicate receipts ($1)",de:"🧹 Doppelte Eingänge bereinigen ($1)"}],
+[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5)"}],
+[/^🧾\ 员工报销待审核\ (\d+(?:[.,]\d+)?)\ 单$/,{en:"🧾 $1 expense claims awaiting review",de:"🧾 $1 Spesenabrechnungen zur Prüfung"}],
+[/^报销单\ (\d+(?:[.,]\d+)?)$/,{en:"Claim $1",de:"Abrechnung $1"}],
+[/^已转入应付运营类发票\ (\d+(?:[.,]\d+)?)$/,{en:"Transferred to AP operating invoice $1",de:"In Kreditoren (Betrieb) übernommen $1"}],
+[/^✓\ 批量批准并生成\ PDF（(\d+(?:[.,]\d+)?)）$/,{en:"✓ Approve selected & generate PDF ($1)",de:"✓ Ausgewählte genehmigen & PDF ($1)"}],
+[/^已并入批次\ (\d+(?:[.,]\d+)?)\ →\ 应付运营类发票$/,{en:"Included in batch $1 → AP operating invoice",de:"In Abrechnung $1 → Betriebsrechnung"}],
+[/^🧮\ 净额≠明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧮 Net ≠ lines ($1)",de:"🧮 Netto ≠ Positionen ($1)"}],
+[/^🧮\ 发票净额\ ≠\ 服务项明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧮 Invoice net ≠ service lines ($1)",de:"🧮 Rechnungsnetto ≠ Leistungspositionen ($1)"}],
+[/^⏳\ 待合并\ (\d+(?:[.,]\d+)?)（本机\ (\d+(?:[.,]\d+)?)）$/,{en:"⏳ Pending merge $1 (this device $2)",de:"⏳ Ausstehend $1 (dieses Gerät $2)"}],
+[/^⏳\ 待合并\ (\d+(?:[.,]\d+)?)$/,{en:"⏳ Pending merge $1",de:"⏳ Ausstehend $1"}],
+[/^🧾\ 税额≠明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧾 VAT ≠ lines ($1)",de:"🧾 USt ≠ Positionen ($1)"}],
+[/^％\ 费率行核对（(\d+(?:[.,]\d+)?)）$/,{en:"％ Rate lines check ($1)",de:"％ Prozentpositionen prüfen ($1)"}],
+[/^📍\ 地点簿（(\d+(?:[.,]\d+)?)）$/,{en:"📍 Locations ($1)",de:"📍 Orte ($1)"}],
+[/^📍\ 派送费须填写收发货地址（从地点簿选择，输入名称\/城市联想；选不到点「＋\ 地点」新建；收货地址最多(\d+(?:[.,]\d+)?)个）$/,{en:"📍 Delivery lines need pick-up and delivery addresses (choose from the location book by typing name/city; click \"＋ Location\" to add; up to $1 delivery addresses)",de:"📍 Zustellzeilen brauchen Abhol- und Lieferadresse (aus dem Ortsverzeichnis per Name/Ort wählen; „＋ Ort\" für neue; bis zu $1 Lieferadressen)"}],
+[/^(\d+(?:[.,]\d+)?)'\ 集装箱$/,{en:"$1' container",de:"$1'-Container"}],
+[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5/$6)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5/$6)"}],
+[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5/$6/$7)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5/$6/$7)"}],
+[/^休假中 · 代办 (.+)$/,{en:"On leave · deputy $1",de:"Abwesend · Vertretung $1"}],
+[/^默认 (.+)$/,{en:"Default $1",de:"Standard $1"}],
+[/^代办中（(.+) 休假）$/,{en:"Covering ($1 on leave)",de:"Vertretung ($1 abwesend)"}],
+[/^制作人：(.+)$/,{en:"Creator: $1",de:"Ersteller: $1"}],
+[/^(.+) (\d{4}-\d{2}-\d{2})→(\d{4}-\d{2}-\d{2}) 休假$/,{en:"$1 on leave $2→$3",de:"$1 abwesend $2→$3"}],
+[/^申请人：(.+)　·　假日历：NRW（北威州）$/,{en:"Applicant: $1 · holiday calendar: NRW",de:"Antragsteller: $1 · Feiertage: NRW"}],
+[/^代办中（(.+) 休假）(\d+) 单$/,{en:"Covering ($1 on leave) $2",de:"Vertretung ($1) $2"}],
+[/^⚠ 关键人依赖：(.+) —— 单人占比超过 (\d+)%，建议分散或安排代办$/,{en:"⚠ Key-person risk: $1 — one person above $2%; spread the load or assign a deputy",de:"⚠ Schlüsselperson: $1 — eine Person über $2%; verteilen oder Vertretung"}],
+[/^⚠ (.+)（近(\d+)个月收入 (\d+)%）$/,{en:"⚠ $1 (revenue last $2 months $3%)",de:"⚠ $1 (Umsatz $2 Monate $3%)"}],
+[/^(.+)（在途订单 (\d+)%）$/,{en:"$1 (active orders $2%)",de:"$1 (laufende Aufträge $2%)"}],
+[/^(.+)（跟进中询价 (\d+)%）$/,{en:"$1 (open inquiries $2%)",de:"$1 (offene Anfragen $2%)"}],
+[/^关键人依赖：(.+) —— 单人占比超过 (\d+)%，建议分散或安排代办$/,{en:"Key-person risk: $1 — above $2%; spread or assign a deputy",de:"Schlüsselperson: $1 — über $2%; verteilen oder Vertretung"}],
+[/^无单人占比超过 (\d+)% 的维度，依赖分散$/,{en:"No dimension with one person above $1% — well spread",de:"Keine Person über $1% — gut verteilt"}],
+[/^本月成本 €(.+)：(\d+(?:\.\d+)?)% 为精确匹配(（含手动指定 (\d+(?:\.\d+)?)%）)? · (\d+(?:\.\d+)?)% 为同类匹配 · (\d+(?:\.\d+)?)% 为同单分摊估算(.*)$/,{en:"Costs this month €$1: $2% exact match$3 · $5% category match · $6% pro-rata estimate$7",de:"Kosten diesen Monat €$1: $2% exakt$3 · $5% Kategorie · $6% anteilig geschätzt$7"}],
+[/^(.+) · 年假$/,{en:"$1 · leave",de:"$1 · Urlaub"}],
+[/^(.+) · 病假$/,{en:"$1 · sick",de:"$1 · krank"}],
+[/^(.+) · 调休$/,{en:"$1 · comp time",de:"$1 · Ausgleich"}],
+[/^(.+) · 不在$/,{en:"$1 · absent",de:"$1 · abwesend"}],
+[/^(.+) · 港口$/,{en:"$1 · Port",de:"$1 · Hafen"}],
+[/^(.+) · 关务$/,{en:"$1 · Customs",de:"$1 · Zoll"}],
+[/^(.+) · 运输$/,{en:"$1 · Transport",de:"$1 · Transport"}],
+[/^(.+) · 派送$/,{en:"$1 · Delivery",de:"$1 · Zustellung"}],
+[/^(.+) · 其他$/,{en:"$1 · Other",de:"$1 · Sonstiges"}],
+[/^🧹 清理重复应收发票（(\\d+) 张）$/,{en:"🧹 Remove duplicate AR invoices ($1)",de:"🧹 Doppelte Debitorenrechnungen bereinigen ($1)"}],
+[/^删除这 (\\d+) 张重复发票$/,{en:"Delete these $1 duplicates",de:"Diese $1 Duplikate löschen"}],
+[/^已清理 (\\d+) 张重复发票$/,{en:"$1 duplicate invoices removed",de:"$1 doppelte Rechnungen entfernt"}],
+[/^✓ 已合并 (\\d+) 条$/,{en:"✓ $1 records merged",de:"✓ $1 Datensätze zusammengeführt"}],
+[/^🛃 关税文件（(\d+) 份）：在 sevDesk 开票时作为附件挂上，生成完整电子发票后再上传到这里$/,{en:"🛃 Customs documents ($1): attach them to the invoice in sevDesk, then upload the complete e-invoice here",de:"🛃 Zolldokumente ($1): in sevDesk an die Rechnung anhängen, dann die vollständige E-Rechnung hier hochladen"}],
+[/^关税文件（(\d+) 份）$/,{en:"Customs documents ($1)",de:"Zolldokumente ($1)"}],
+[/^🛃 合并关税文件（(\d+) 份）$/,{en:"🛃 Merge customs documents ($1)",de:"🛃 Zolldokumente zusammenführen ($1)"}],
+[/^已选 (\d+) 张 · 合计$/,{en:"$1 selected · total",de:"$1 ausgewählt · Summe"}],
+[/^(应收|应付)未结发票(.*)$/,{en:"Open invoices$2",de:"Offene Rechnungen$2"}],
+[/^已逾期 (\d+) 天 · ETA (.+)$/,{en:"$1 days overdue · ETA $2",de:"$1 Tage überfällig · ETA $2"}],
+[/^提货 (\S+)( · 未提)?$/,{en:"Pickup $1",de:"Abholung $1"}],
+[/^💡 别忘了另加服务项：(.+)$/,{en:"💡 Remember to add the service: $1",de:"💡 Leistung nicht vergessen: $1"}],
+[/^营业 (.+)$/,{en:"Hours $1",de:"Zeiten $1"}],
+[/^联系 (.+)$/,{en:"Contact $1",de:"Kontakt $1"}],
+[/^(\d+) 天未更新$/,{en:"$1 days without update",de:"$1 Tage ohne Änderung"}],
+[/^(\d+) 张 · 最久 (\d+) 天$/,{en:"$1 invoices · oldest $2 days",de:"$1 Rechnungen · älteste $2 Tage"}],
+[/^已通知、尚未开票（(\d+) 张）$/,{en:"Handed over, not yet invoiced ($1)",de:"Übergeben, noch nicht fakturiert ($1)"}],
+[/^银行余额（(.+)）$/,{en:"Bank balance ($1)",de:"Bankbestand ($1)"}],
+[/^(\d{4}) 年 (\d+) 月$/,{en:"$2/$1",de:"$2/$1"}],
+[/^(\S+) 起的一周预计净流出 (€ [\d.]+)$/,{en:"Week from $1: expected net outflow $2",de:"Woche ab $1: erwarteter Nettoabfluss $2"}],
+[/^当周到期应付 (€ [\d.]+)，到期应收 (€ [\d.]+)$/,{en:"AP due that week $1, AR due $2",de:"Fällige Verbindlichkeiten $1, fällige Forderungen $2"}],
+[/^另有已过到期日的：应收 (€ [\d.]+) 未收，应付 (€ [\d.]+) 未付，不在上面的柱子里。$/,{en:"Already past due and not in the bars above: AR $1 unpaid, AP $2 unpaid.",de:"Bereits überfällig und nicht in den Balken: Forderungen $1 offen, Verbindlichkeiten $2 offen."}],
+[/^逾期应收 (€ [\d.]+) · (\d+) 张$/,{en:"Overdue AR $1 · $2 invoices",de:"Überfällige Forderungen $1 · $2 Rechnungen"}],
+[/^(\d+) 张 · 最久 (\d+) 天 · 上次催款 (\S+)$/,{en:"$1 invoices · oldest $2 days · last reminder $3",de:"$1 Rechnungen · älteste $2 Tage · letzte Mahnung $3"}],
+[/^(\d+) 张 · 最久 (\d+) 天 · 承诺 (\S+) 付$/,{en:"$1 invoices · oldest $2 days · promised for $3",de:"$1 Rechnungen · älteste $2 Tage · zugesagt für $3"}],
+[/^(\d+) 张 · 最久 (\d+) 天 · 尚未催款$/,{en:"$1 invoices · oldest $2 days · no reminder yet",de:"$1 Rechnungen · älteste $2 Tage · noch nicht gemahnt"}],
+[/^早上好，(.+)$/,{en:"Good morning, $1",de:"Guten Morgen, $1"}],
+[/^中午好，(.+)$/,{en:"Good afternoon, $1",de:"Guten Tag, $1"}],
+[/^下午好，(.+)$/,{en:"Good afternoon, $1",de:"Guten Tag, $1"}],
+[/^晚上好，(.+)$/,{en:"Good evening, $1",de:"Guten Abend, $1"}]
+);
+
+Object.assign(I18N,{
 "显示在派送委托书 PDF 的页脚。":{en:"Shown in the footer of the transport order PDF.",de:"Wird im Fuß des Transportauftrags (PDF) angezeigt."},
 "已保存公司增值税号":{en:"Company VAT ID saved",de:"USt-IdNr. gespeichert"},
 "已复制主题和正文":{en:"Subject and text copied",de:"Betreff und Text kopiert"},
@@ -19530,6 +19867,22 @@ Object.assign(I18N,{
 "待冲抵":{en:"Credit to offset",de:"Gutschrift offen"},
 "已冲抵":{en:"Credit offset",de:"Gutschrift verrechnet"},
 "部分冲抵":{en:"Partly offset",de:"Teilweise verrechnet"},
+"≈ 差额核销":{en:"≈ Write off difference",de:"≈ Differenz ausbuchen"},
+"↶ 撤销差额核销":{en:"↶ Undo write-off",de:"↶ Ausbuchung rückgängig"},
+"已收讫（差额核销）":{en:"Paid (difference written off)",de:"Bezahlt (Differenz ausgebucht)"},
+"银行手续费":{en:"Bank charges",de:"Bankgebühren"},
+"汇率 / 尾差":{en:"FX / rounding difference",de:"Kurs-/Rundungsdifferenz"},
+"同意免除":{en:"Waived by agreement",de:"Erlassen nach Absprache"},
+"核销原因":{en:"Reason",de:"Grund"},
+"说明（选「同意免除」时必填）":{en:"Note (required for “Waived by agreement”)",de:"Notiz (Pflicht bei „Erlassen nach Absprache“)"},
+"撤销原因（必填）":{en:"Reason for undo (required)",de:"Grund für Rücknahme (Pflicht)"},
+"撤销核销":{en:"Undo write-off",de:"Ausbuchung zurücknehmen"},
+"差额核销":{en:"Write-off",de:"Ausbuchung"},
+"已收讫 ≈":{en:"Paid ≈",de:"Bezahlt ≈"},
+"剩余未清":{en:"Still open",de:"Noch offen"},
+"已到账":{en:"Received",de:"Eingegangen"},
+"发票含税":{en:"Invoice gross",de:"Rechnung brutto"},
+"追加开票的待开票，请单独登记":{en:"Additional-charge invoice – please register separately",de:"Nachberechnung – bitte separat erfassen"},
 "香港":{en:"HK",de:"HK"},
 "手续费每票最低（EUR）":{en:"Minimum fee per shipment (EUR)",de:"Mindestprovision je Sendung (EUR)"},
 "查验操作费每票（EUR）":{en:"Inspection handling fee per shipment (EUR)",de:"Abfertigungspauschale Zollbeschau je Sendung (EUR)"},
@@ -19551,226 +19904,6 @@ Object.assign(I18N,{
 "不印则留空":{en:"leave empty to omit",de:"leer lassen = nicht drucken"},
 "等候时间三项要填全才印数字。限重指货物毛重（含包装和加固材料，不含集装箱自重），非集装箱业务请清空两栏。报价单固定 3 页，必须整份发给客户，不要只截第 1 页。":{en:"All three waiting-time fields are needed to print the figures. Weight limits refer to gross cargo weight (incl. packaging and load securing, excl. container tare); clear both for non-container business. The quotation always has 3 pages and must be sent in full – never only page 1.",de:"Die Wartezeit-Zahlen werden nur gedruckt, wenn alle drei Felder gefüllt sind. Gewichtsgrenzen: Bruttogewicht der Ladung (inkl. Verpackung und Ladungssicherung, ohne Container-Eigengewicht); bei Nicht-Container-Geschäft beide Felder leeren. Das Angebot hat immer 3 Seiten und ist vollständig zu versenden – nie nur Seite 1."}
 });
-I18N_RULES.push(
-[/^按创建月份统计；滞留\ =\ 未完结且超\ (\d+(?:[.,]\d+)?)\ 天无任何操作$/,{en:"By creation month; stalled = open and no action for $1 days",de:"Nach Anlagemonat; liegend = offen und $1 Tage ohne Aktion"}],
-[/^。顺序：①\ 干跑\ →\ ②\ 快照\ →\ ③\ 写入\ v(\d+(?:[.,]\d+)?)\ →\ ④\ 切换；任何时候可\ ⑤\ 回滚到\ v(\d+(?:[.,]\d+)?)（v(\d+(?:[.,]\d+)?)\ 下每次保存都影子写回\ v(\d+(?:[.,]\d+)?)，回滚不丢数据）。$/,{en:". Order: ① dry run → ② snapshot → ③ write v$1 → ④ switch; ⑤ rollback to v$2 anytime (v$3 shadow-writes v$4, nothing lost).",de:". Reihenfolge: ① Testlauf → ② Snapshot → ③ v$1 schreiben → ④ umschalten; ⑤ jederzeit zurück auf v$2."}],
-[/^年假额度=本年额度（入职年按整月\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\ 折算的建议值，可手改）＋上年结转。加班折休按$/,{en:"Leave = this year's quota (pro-rated $1/$2 in the entry year, editable) + carry-over. Overtime converts at",de:"Urlaub = Jahreskontingent (Eintrittsjahr anteilig $1/$2, änderbar) + Übertrag. Überstunden mit"}],
-[/^📍\ 派送费须填写收发货地址（收货地址最多(\d+(?:[.,]\d+)?)个）$/,{en:"📍 Delivery needs pickup and delivery addresses (max $1 delivery)",de:"📍 Zustellung braucht Abhol- und Lieferadresse (max. $1 Lieferadressen)"}],
-[/^供应商询价比价（(\d+(?:[.,]\d+)?)）·\ 金额可留空=待报价\ ·\ 选定自动推进「③供应商已确认」$/,{en:"Supplier quotes ($1) · empty amount = pending · selecting advances ③",de:"Lieferantenangebote ($1) · leer = ausstehend · Auswahl = Schritt ③"}],
-[/^折扣：按此比例减价　费率：按基数取此比例（如燃油附加\ (\d+(?:[.,]\d+)?)%）$/,{en:"Discount: reduce by this % · Rate: take this % of the base (e.g. fuel surcharge $1%)",de:"Rabatt: um diesen % senken · Satz: % der Basis (z. B. Dieselzuschlag $1%)"}],
-[/^折扣填正数（如\ (\d+(?:[.,]\d+)?)=\-(\d+(?:[.,]\d+)?)%）·\ 附加费填负数（如燃油附加\ (\d+(?:[.,]\d+)?)%\ 填\ \-(\d+(?:[.,]\d+)?)\ →\ 金额×(\d+(?:[.,]\d+)?)）$/,{en:"Discount as positive ($1=-$2%) · surcharge as negative (fuel $3% → -$4)",de:"Rabatt positiv ($1=-$2%) · Zuschlag negativ (Diesel $3% → -$4)"}],
-[/^单价·净额（可输入\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ 或\ (\d+(?:[.,]\d+)?)）$/,{en:"Unit price net ($1,$2 or $3)",de:"Einzelpreis netto ($1,$2 oder $3)"}],
-[/^再加一个收货地址（最多(\d+(?:[.,]\d+)?)个）$/,{en:"Add another delivery address (max $1)",de:"Weitere Lieferadresse (max. $1)"}],
-[/^复制\ IMGM(\d+(?:[.,]\d+)?)$/,{en:"Copy IMGM$1",de:"IMGM$1 kopieren"}],
-[/^整表\ JSON（v(\d+(?:[.,]\d+)?)）$/,{en:"Whole-table JSON (v$1)",de:"Gesamt-JSON (v$1)"}],
-[/^③\ 写入\ v(\d+(?:[.,]\d+)?)$/,{en:"③ Write v$1",de:"③ v$1 schreiben"}],
-[/^第(\d+(?:[.,]\d+)?)周$/,{en:"Week $1",de:"Woche $1"}],
-[/^近(\d+(?:[.,]\d+)?)个月$/,{en:"Last $1 months",de:"Letzte $1 Monate"}],
-[/^(\d+(?:[.,]\d+)?)天内到期$/,{en:"Due within $1 days",de:"Fällig in $1 Tagen"}],
-[/^(\d+(?:[.,]\d+)?)\ 条$/,{en:"$1 rows",de:"$1 Zeilen"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ →\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ (\d+(?:[.,]\d+)?)\ 个工作日$/,{en:"$1-$2-$3 → $4-$5-$6 · $7 working days",de:"$1-$2-$3 → $4-$5-$6 · $7 Arbeitstage"}],
-[/^⏱\ 滞留单\(>(\d+(?:[.,]\d+)?)天未动\)$/,{en:"⏱ Stalled (>$1d idle)",de:"⏱ Liegend (>$1T ohne Aktion)"}],
-[/^⚠\ 连续\ ≥(\d+(?:[.,]\d+)?)\ 个工作日：请补交\ AU\ 病假证明$/,{en:"⚠ ≥$1 consecutive working days: please submit the AU certificate",de:"⚠ ≥$1 Arbeitstage in Folge: bitte AU nachreichen"}],
-[/^平台每日自动在云端保留一份快照（最多\ (\d+(?:[.,]\d+)?)\ 份\ \/\ (\d+(?:[.,]\d+)?)\ 天），可回滚到任意一份。$/,{en:"A cloud snapshot is kept daily (max $1 / $2 days); any can be restored.",de:"Täglicher Cloud-Snapshot (max. $1 / $2 Tage); jeder wiederherstellbar."}],
-[/^AR\/AP\ 账龄分桶\ \+\ DSO\/DPO\ \+\ 近(\d+(?:[.,]\d+)?)个月趋势（只读分析）$/,{en:"AR/AP aging buckets + DSO/DPO + $1-month trend (read-only)",de:"Fälligkeitsklassen + DSO/DPO + $1-Monats-Trend (nur lesen)"}],
-[/^未来(\d+(?:[.,]\d+)?)周现金流预测：应收到期流入\ −\ 应付到期流出（只读分析）$/,{en:"$1-week cash forecast: AR inflow − AP outflow (read-only)",de:"$1-Wochen-Cashflow: Zuflüsse − Abflüsse (nur lesen)"}],
-[/^按服务项汇总历史成本（应付成本明细）：近(\d+(?:[.,]\d+)?)个月\/全部的笔数、中位、区间与主要供应商——询价时参考$/,{en:"Historical cost per service (AP lines): count, median, range and main suppliers for last $1/all months — for quoting",de:"Historische Kosten je Leistung: Anzahl, Median, Spanne, Hauptlieferanten ($1 Monate/alle) — für Anfragen"}],
-[/^例如：上海→汉堡\ 整柜\ (\d+(?:[.,]\d+)?)HQ\ ×(\d+(?:[.,]\d+)?)，(\d+(?:[.,]\d+)?)月底提货$/,{en:"e.g. Shanghai→Hamburg FCL $1HQ ×$2, pickup end of month $3",de:"z. B. Shanghai→Hamburg FCL $1HQ ×$2, Abholung Ende Monat $3"}],
-[/^例如：追加滞港费\ (\d+(?:[.,]\d+)?)\ EUR\ \+\ 查验费\ (\d+(?:[.,]\d+)?)\ EUR$/,{en:"e.g. add demurrage $1 EUR + inspection $2 EUR",de:"z. B. Standgeld $1 EUR + Beschau $2 EUR"}],
-[/^例如：派送费应为\ (\d+(?:[.,]\d+)?)\ EUR，误开成\ (\d+(?:[.,]\d+)?)，请冲销后按\ (\d+(?:[.,]\d+)?)\ 重开$/,{en:"e.g. delivery should be $1 EUR, invoiced $2; cancel and re-issue at $3",de:"z. B. Zustellung $1 EUR, berechnet $2; stornieren und mit $3 neu ausstellen"}],
-[/^例如：(\d+(?:[.,]\d+)?)月底集中付款批次$/,{en:"e.g. month-$1 payment batch",de:"z. B. Sammelzahlung Ende Monat $1"}],
-[/^例如：IMG\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"e.g. IMG-$1-$2",de:"z. B. IMG-$1-$2"}],
-[/^例如：(\d+(?:[.,]\d+)?)\ 月海运费$/,{en:"e.g. month $1 ocean freight",de:"z. B. Seefracht Monat $1"}],
-[/^(\d+(?:[.,]\d+)?)，负数表示\ Credit\ Note\ \/\ 红字冲抵$/,{en:"$1; negative = credit note",de:"$1; negativ = Gutschrift"}],
-[/^🟡\ 数据健康中心\ ·\ (\d+(?:[.,]\d+)?)\ 项待处理（(\d+(?:[.,]\d+)?)\ 严重\ \/\ (\d+(?:[.,]\d+)?)\ 提醒）$/,{en:"🟡 Data health · $1 open ($2 critical / $3 warnings)",de:"🟡 Datenprüfung · $1 offen ($2 kritisch / $3 Hinweise)"}],
-[/^👥\ 客户档案（(\d+(?:[.,]\d+)?)）$/,{en:"👥 Customers ($1)",de:"👥 Kunden ($1)"}],
-[/^🚚\ 供应商档案（(\d+(?:[.,]\d+)?)）$/,{en:"🚚 Suppliers ($1)",de:"🚚 Lieferanten ($1)"}],
-[/^🏷️\ 服务项目库（(\d+(?:[.,]\d+)?)）$/,{en:"🏷️ Service library ($1)",de:"🏷️ Leistungskatalog ($1)"}],
-[/^费率\ (\d+(?:[.,]\d+)?)%\ =\ (\d+(?:[.,]\d+)?)$/,{en:"Rate $1% = $2",de:"Satz $1% = $2"}],
-[/^基数\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ×\ (\d+(?:[.,]\d+)?)%\ =\ (\d+(?:[.,]\d+)?)$/,{en:"Base $1,$2 × $3% = $4",de:"Basis $1,$2 × $3% = $4"}],
-[/^DSO\/DPO\ =\ 余额\ ÷\ 近(\d+(?:[.,]\d+)?)天开票额\ ×\ (\d+(?:[.,]\d+)?)（EUR\ 口径）；分桶按到期日的逾期天数$/,{en:"DSO/DPO = balance ÷ invoiced last $1 days × $2 (EUR); buckets by days past due",de:"DSO/DPO = Saldo ÷ Rechnungen $1 Tage × $2 (EUR); Klassen nach Verzugstagen"}],
-[/^💧\ 现金流预测（(\d+(?:[.,]\d+)?)周）$/,{en:"💧 Cash forecast ($1 weeks)",de:"💧 Cashflow-Prognose ($1 Wochen)"}],
-[/^期初现金（默认取配置，截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)；此处改动仅本次）$/,{en:"Opening cash (from settings, as of $1-$2-$3; changes here are temporary)",de:"Anfangsbestand (aus Einstellungen, Stand $1-$2-$3; Änderung nur hier)"}],
-[/^(\d+(?:[.,]\d+)?)周以后：流入\ (\d+(?:[.,]\d+)?)\ \/\ 流出\ (\d+(?:[.,]\d+)?)。口径：按到期日；已逾期应收视为可立即催收；未含未开票订单与预收余额。$/,{en:"Beyond $1 weeks: inflow $2 / outflow $3. By due date; overdue AR counted as collectible now; uninvoiced orders and prepayments excluded.",de:"Nach $1 Wochen: Zufluss $2 / Abfluss $3. Nach Fälligkeit; Überfälliges sofort; ohne unberechnete Aufträge/Vorauszahlungen."}],
-[/^口径：已剔除代垫（代垫收入\ €(\d+(?:[.,]\d+)?)\ \/\ 代垫成本\ €(\d+(?:[.,]\d+)?)\ 不计入）——看到的是真实服务毛利率$/,{en:"Excludes pass-through items (revenue €$1 / cost €$2) — the true service margin",de:"Ohne durchlaufende Posten (Umsatz €$1 / Kosten €$2) — echte Dienstleistungsmarge"}],
-[/^⚠\ 预警发票（(\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)）$/,{en:"⚠ Alert invoices ($1 / $2)",de:"⚠ Warn-Rechnungen ($1 / $2)"}],
-[/^清提派\ —\ ·\ 卡车派送\ (\d+(?:[.,]\d+)?)%\ 毛利率$/,{en:"Customs & delivery — · Trucking $1% margin",de:"Zoll & Zustellung — · LKW $1% Marge"}],
-[/^⏳\ 待审批（(\d+(?:[.,]\d+)?)）$/,{en:"⏳ Pending ($1)",de:"⏳ Offen ($1)"}],
-[/^卡车派送\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)：(\d+(?:[.,]\d+)?)%（收入\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)）$/,{en:"Trucking $1-$2: $3% (revenue $4,$5)",de:"LKW $1-$2: $3% (Umsatz $4,$5)"}],
-[/^未清余额÷近(\d+(?:[.,]\d+)?)天开票×(\d+(?:[.,]\d+)?)$/,{en:"Open ÷ invoiced last $1 days × $2",de:"Offen ÷ Rechnungen $1 Tage × $2"}],
-[/^（集中度偏高）\ ·\ 标签：负毛利\ \/\ 低毛利\(<(\d+(?:[.,]\d+)?)%\)\ \/\ 逾期多\(≥(\d+(?:[.,]\d+)?)%\)\ \/\ 回款慢\(>(\d+(?:[.,]\d+)?)天\)\ \/\ 冲销多\(≥(\d+(?:[.,]\d+)?)%\)\ ·\ 点表头排序$/,{en:"(high concentration) · tags: negative / low margin (<$1%) / often overdue (≥$2%) / slow payer (>$3d) / many cancellations (≥$4%) · click headers to sort",de:"(hohe Konzentration) · Tags: negativ / niedrige Marge (<$1%) / oft überfällig (≥$2%) / langsam (>$3T) / viele Stornos (≥$4%) · Spalten sortierbar"}],
-[/^=\ (\d+(?:[.,]\d+)?)\ 个工作日（已跳过周末与\ NRW\ 法定假日）$/,{en:"= $1 working days (weekends & NRW holidays skipped)",de:"= $1 Arbeitstage (ohne Wochenenden & NRW-Feiertage)"}],
-[/^我已\/将开具\ AU\ 病假证明（连续\ ≥(\d+(?:[.,]\d+)?)\ 个工作日必需）$/,{en:"I have/will provide an AU certificate (required from $1 consecutive working days)",de:"AU liegt vor/wird nachgereicht (ab $1 Arbeitstagen Pflicht)"}],
-[/^可直接附上\ AU（PDF\/JPG\/PNG\ ≤(\d+(?:[.,]\d+)?)MB，也可事后补传）$/,{en:"Attach the AU now (PDF/JPG/PNG ≤$1MB) or later",de:"AU jetzt anhängen (PDF/JPG/PNG ≤$1MB) oder später"}],
-[/^备注（可选，如：Christina\ 休产假至\ (\d+(?:[.,]\d+)?)\ 月）$/,{en:"Note (optional, e.g. on parental leave until month $1)",de:"Notiz (optional, z. B. Elternzeit bis Monat $1)"}],
-[/^(\d+(?:[.,]\d+)?)\ 年\ (\d+(?:[.,]\d+)?)\ 月$/,{en:"$1/$2",de:"$1/$2"}],
-[/^提交于\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\ (\d+(?:[.,]\d+)?):(\d+(?:[.,]\d+)?):(\d+(?:[.,]\d+)?)$/,{en:"Submitted $1/$2/$3 $4:$5:$6",de:"Eingereicht $1/$2/$3 $4:$5:$6"}],
-[/^(\d+(?:[.,]\d+)?)\ 年$/,{en:"$1",de:"$1"}],
-[/^导出\ (\d+(?:[.,]\d+)?)\ 年度\ Excel$/,{en:"Export $1 Excel",de:"Excel $1 exportieren"}],
-[/^财务视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Finance view · $1-$2-$3",de:"Buchhaltungssicht · $1-$2-$3"}],
-[/^业务视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Sales view · $1-$2-$3",de:"Vertriebssicht · $1-$2-$3"}],
-[/^管理层只读视角　·　(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"Management view · $1-$2-$3",de:"Managementsicht · $1-$2-$3"}],
-[/^(\d+(?:[.,]\d+)?)\ 张待催收$/,{en:"$1 to chase",de:"$1 zu mahnen"}],
-[/^(\d+(?:[.,]\d+)?)\ 张已过账期$/,{en:"$1 past due",de:"$1 überfällig"}],
-[/^近(\d+(?:[.,]\d+)?)个月已结清发票的平均回款天数走势$/,{en:"Avg collection days of settled invoices, last $1 months",de:"Ø Zahlungsdauer beglichener Rechnungen, $1 Monate"}],
-[/^近(\d+(?:[.,]\d+)?)个月已付清发票的平均付款天数走势$/,{en:"Avg payment days of paid invoices, last $1 months",de:"Ø Zahlungsdauer bezahlter Rechnungen, $1 Monate"}],
-[/^逾期最久的应收（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Longest overdue (top $1)",de:"Am längsten überfällig (Top $1)"}],
-[/^加急待付（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Urgent to pay (top $1)",de:"Eilig (Top $1)"}],
-[/^待财务录入（前\ (\d+(?:[.,]\d+)?)）$/,{en:"To enter (top $1)",de:"Zu erfassen (Top $1)"}],
-[/^(\d+(?:[.,]\d+)?)周现金最低点$/,{en:"$1-week cash low",de:"$1-Wochen-Tiefstand"}],
-[/^我的超期未开票（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My overdue to invoice (top $1)",de:"Meine überfälligen Rechnungen (Top $1)"}],
-[/^我的在途与异常（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My in-transit & issues (top $1)",de:"Unterwegs & Probleme (Top $1)"}],
-[/^我的客户逾期（前\ (\d+(?:[.,]\d+)?)）$/,{en:"My customers overdue (top $1)",de:"Meine Kunden überfällig (Top $1)"}],
-[/^近期开票·待发客户（前\ (\d+(?:[.,]\d+)?)）$/,{en:"Recently invoiced · to send (top $1)",de:"Neu berechnet (Top $1)"}],
-[/^沟通备注（(\d+(?:[.,]\d+)?)）$/,{en:"Notes ($1)",de:"Notizen ($1)"}],
-[/^·\ (\d+(?:[.,]\d+)?)\ 滞留$/,{en:"· $1 stalled",de:"· $1 liegend"}],
-[/^成本明细（(\d+(?:[.,]\d+)?)\ 项）$/,{en:"Cost lines ($1)",de:"Kostenpositionen ($1)"}],
-[/^(\d+(?:[.,]\d+)?)\ 个附件$/,{en:"$1 attachments",de:"$1 Anhänge"}],
-[/^截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 只读$/,{en:"As of $1-$2-$3 · read-only",de:"Stand $1-$2-$3 · nur lesen"}],
-[/^截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ EUR\ ·\ 只读$/,{en:"As of $1-$2-$3 · EUR · read-only",de:"Stand $1-$2-$3 · EUR · nur lesen"}],
-[/^近(\d+(?:[.,]\d+)?)个月趋势（EUR）$/,{en:"$1-month trend (EUR)",de:"$1-Monats-Trend (EUR)"}],
-[/^按客户回款习惯（(\d+(?:[.,]\d+)?)\ 家有历史）$/,{en:"By customer habit ($1 with history)",de:"Nach Kundengewohnheit ($1 mit Historie)"}],
-[/^(\d+(?:[.,]\d+)?)周预计流入$/,{en:"$1-week inflow",de:"Zufluss $1 Wochen"}],
-[/^(\d+(?:[.,]\d+)?)周预计流出（含固定\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)）$/,{en:"$1-week outflow (incl. fixed $2,$3)",de:"Abfluss $1 Wochen (inkl. fix $2,$3)"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 大表口径\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · read-only",de:"$1-$2-$3 bis $4-$5-$6 · nur lesen"}],
-[/^阈值\ (\d+(?:[.,]\d+)?)%$/,{en:"Threshold $1%",de:"Schwelle $1%"}],
-[/^按客户（前(\d+(?:[.,]\d+)?)）$/,{en:"By customer (top $1)",de:"Nach Kunde (Top $1)"}],
-[/^环比上月\ ·\ 近(\d+(?:[.,]\d+)?)个月走势$/,{en:"vs last month · $1-month trend",de:"ggü. Vormonat · $1-Monats-Verlauf"}],
-[/^(\d+(?:[.,]\d+)?)\ 单未完结（EUR\ 售价合计）$/,{en:"$1 open orders (EUR price total)",de:"$1 offene Aufträge (EUR Preissumme)"}],
-[/^期初\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 固定支出\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)$/,{en:"Opening $1,$2 · fixed $3,$4",de:"Anfang $1,$2 · fix $3,$4"}],
-[/^逾期应收\ (\d+(?:[.,]\d+)?)\ ·\ 点开账龄$/,{en:"Overdue AR $1 · open aging",de:"Überfällig $1 · Fälligkeit öffnen"}],
-[/^前\ (\d+(?:[.,]\d+)?)\ 客户占比$/,{en:"Top $1 customer share",de:"Top-$1-Kundenanteil"}],
-[/^(\d+(?:[.,]\d+)?)\ 家客户\ ·\ (\d+(?:[.,]\d+)?)\ 家带风险标签\ ·\ 集中度偏高$/,{en:"$1 customers · $2 flagged · high concentration",de:"$1 Kunden · $2 markiert · hohe Konzentration"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 大表口径\ ·\ 剔除代垫\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · excl. pass-through · read-only",de:"$1-$2-$3 bis $4-$5-$6 · ohne durchl. Posten · nur lesen"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ (\d+(?:[.,]\d+)?)\ 家\ ·\ 剔除代垫\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · $7 customers · excl. pass-through",de:"$1-$2-$3 bis $4-$5-$6 · $7 Kunden · ohne durchl. Posten"}],
-[/^·\ 前\ (\d+(?:[.,]\d+)?)\ 客户占比$/,{en:"· top $1 share",de:"· Top-$1-Anteil"}],
-[/^超\ (\d+(?:[.,]\d+)?)\ 天未推进$/,{en:"> $1 days idle",de:"> $1 Tage ohne Fortschritt"}],
-[/^(\d+(?:[.,]\d+)?)\ 待批$/,{en:"$1 pending",de:"$1 offen"}],
-[/^(\d+(?:[.,]\d+)?)\ 年假$/,{en:"$1 leave",de:"$1 Urlaub"}],
-[/^额度\ (\d+(?:[.,]\d+)?)\ ·\ 已批\ (\d+(?:[.,]\d+)?)$/,{en:"Quota $1 · approved $2",de:"Anspruch $1 · genehmigt $2"}],
-[/^(\d+(?:[.,]\d+)?)\ 年已确认$/,{en:"$1 confirmed",de:"$1 bestätigt"}],
-[/^(\d+(?:[.,]\d+)?)\ 小时$/,{en:"$1 h",de:"$1 Std."}],
-[/^已确认\ (\d+(?:[.,]\d+)?)\ h\ ·\ 已折休\ (\d+(?:[.,]\d+)?)\ 天$/,{en:"$1 h confirmed · $2 d taken",de:"$1 Std. bestätigt · $2 T genommen"}],
-[/^个滞留单超\ (\d+(?:[.,]\d+)?)\ 天未动（IMGB(\d+(?:[.,]\d+)?)）$/,{en:"stalled order(s) idle > $1 days (IMGB$2)",de:"liegende Aufträge > $1 Tage (IMGB$2)"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 按制作人\ ·\ 只读$/,{en:"$1-$2-$3 to $4-$5-$6 · by creator · read-only",de:"$1-$2-$3 bis $4-$5-$6 · je Ersteller · nur lesen"}],
-[/^确认交接\ (\d+(?:[.,]\d+)?)\ 项$/,{en:"Confirm handover of $1 items",de:"$1 Positionen übergeben"}],
-[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4)",de:"$1 Anspruch (Vorschlag $2/$3/$4)"}],
-[/^税费代缴(\d+(?:[.,]\d+)?)%$/,{en:"Tax paid on behalf $1%",de:"Steuer verauslagt $1%"}],
-[/^(\d+(?:[.,]\d+)?)\ 笔待认领$/,{en:"$1 to claim",de:"$1 zuzuordnen"}],
-[/^本月毛利（(\d+(?:[.,]\d+)?)单可算）$/,{en:"Margin this month ($1 orders)",de:"Marge Monat ($1 Aufträge)"}],
-[/^(\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)\ 张$/,{en:"$1 / $2",de:"$1 / $2"}],
-[/^本月订单明细（(\d+(?:[.,]\d+)?)）$/,{en:"Orders this month ($1)",de:"Aufträge Monat ($1)"}],
-[/^张（N\-(\d+(?:[.,]\d+)?)），其中未结\ (\d+(?:[.,]\d+)?)\ 张。建议先把状态筛为「逾期」。$/,{en:"invoices (N-$1), $2 open. Filter status to \"overdue\" first.",de:"Rechnungen (N-$1), $2 offen. Erst nach „überfällig\" filtern."}],
-[/^中位数=这项服务"正常什么价"；区间=最低–最高；近(\d+(?:[.,]\d+)?)个月自\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)。点服务项名展开明细。$/,{en:"Median = the \"normal\" price; range = min–max; last $1 months since $2-$3-$4. Click a service for details.",de:"Median = „normaler\" Preis; Spanne = min–max; $1 Monate seit $2-$3-$4. Leistung anklicken für Details."}],
-[/^近(\d+(?:[.,]\d+)?)月笔数$/,{en:"Count $1m",de:"Anzahl $1M"}],
-[/^近(\d+(?:[.,]\d+)?)月中位$/,{en:"Median $1m",de:"Median $1M"}],
-[/^近(\d+(?:[.,]\d+)?)月区间$/,{en:"Range $1m",de:"Spanne $1M"}],
-[/^单（IMGM(\d+(?:[.,]\d+)?)、IMGB(\d+(?:[.,]\d+)?)）。先用月份\/阶段\/负责人\/搜索把范围缩到你要的，再执行。$/,{en:"orders (IMGM$1, IMGB$2). Narrow by month/step/owner/search first, then run.",de:"Aufträge (IMGM$1, IMGB$2). Erst eingrenzen, dann ausführen."}],
-[/^·\ (\d+(?:[.,]\d+)?)\ 张$/,{en:"· $1",de:"· $1"}],
-[/^·\ (\d+(?:[.,]\d+)?)\ 笔$/,{en:"· $1",de:"· $1"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 开票（未选月份，默认当月）$/,{en:"$1-$2 invoiced (no month selected; current month)",de:"$1-$2 berechnet (kein Monat gewählt; aktueller)"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 开票$/,{en:"$1-$2 invoiced",de:"$1-$2 berechnet"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 发票（未选月份，默认当月）$/,{en:"$1-$2 invoices (no month selected; current month)",de:"$1-$2 Rechnungen (kein Monat gewählt; aktueller)"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 发票$/,{en:"$1-$2 invoices",de:"$1-$2 Rechnungen"}],
-[/^·\ 回款率\ (\d+(?:[.,]\d+)?)%$/,{en:"· collection rate $1%",de:"· Zahlungsquote $1%"}],
-[/^·\ 付款率\ (\d+(?:[.,]\d+)?)%$/,{en:"· payment rate $1%",de:"· Zahlungsquote $1%"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 环比上月\ ·\ 近(\d+(?:[.,]\d+)?)个月走势\ ·\ 应收页「本期开票」为含税口径$/,{en:"$1-$2 · vs last month · $3-month trend · AR page \"invoiced in period\" is gross",de:"$1-$2 · ggü. Vormonat · $3-Monats-Verlauf · Debitorenseite „berechnet\" ist brutto"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 不含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 剔除代垫\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 环比上月$/,{en:"$1-$2 · gross $3,$4 · net $5,$6 · excl. pass-through $7,$8 · vs last month",de:"$1-$2 · brutto $3,$4 · netto $5,$6 · ohne durchl. Posten $7,$8 · ggü. Vormonat"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ ·\ 含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 不含税\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)\ ·\ 环比上月$/,{en:"$1-$2 · gross $3,$4 · net $5,$6 · vs last month",de:"$1-$2 · brutto $3,$4 · netto $5,$6 · ggü. Vormonat"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 建单（未选月份，默认当月）$/,{en:"$1-$2 created (no month selected; current)",de:"$1-$2 angelegt (kein Monat gewählt; aktuell)"}],
-[/^(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\ 建单$/,{en:"$1-$2 created",de:"$1-$2 angelegt"}],
-[/^单\ ·\ €\ (\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)$/,{en:"orders · € $1,$2",de:"Aufträge · € $1,$2"}],
-[/^待处理\ ·\ 截至\ (\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)$/,{en:"To do · as of $1-$2-$3",de:"Offen · Stand $1-$2-$3"}],
-[/^显示停用（(\d+(?:[.,]\d+)?)）$/,{en:"Show inactive ($1)",de:"Inaktive anzeigen ($1)"}],
-[/^🚚\ 迁移到\ Storage（(\d+(?:[.,]\d+)?)\ 个，可中断续跑）$/,{en:"🚚 Migrate to Storage ($1 files, resumable)",de:"🚚 Nach Storage migrieren ($1 Dateien, fortsetzbar)"}],
-[/^（(\d+(?:[.,]\d+)?)\.(\d+(?:[.,]\d+)?)\ MB）·\ Storage$/,{en:"($1.$2 MB) · Storage",de:"($1.$2 MB) · Storage"}],
-[/^（(\d+(?:[.,]\d+)?)\ MB）。自\ v(\d+(?:[.,]\d+)?)\ 起新上传一律\ Storage\ 优先；数据库副本会拖慢快照与备份，建议迁完。$/,{en:"($1 MB). Since v$2 new uploads go to Storage first; database copies slow down snapshots and backups — migrate them.",de:"($1 MB). Seit v$2 gehen neue Uploads zuerst nach Storage; Datenbankkopien bremsen Snapshots/Sicherungen — bitte migrieren."}],
-[/^📦\ 上月凭证未归档（(\d+(?:[.,]\d+)?)\-(\d+(?:[.,]\d+)?)）——月结完成后生成归档包并存网盘$/,{en:"📦 Last month ($1-$2) not archived — build the voucher pack after closing and save it to the drive",de:"📦 Vormonat ($1-$2) nicht archiviert — nach Abschluss Belegpaket erzeugen und ablegen"}],
-[/^已显示\ (\d+(?:[.,]\d+)?)\ \/\ (\d+(?:[.,]\d+)?)\ 条\ ·$/,{en:"Showing $1 / $2 ·",de:"Angezeigt $1 / $2 ·"}],
-[/^显示更多（剩余\ (\d+(?:[.,]\d+)?)）$/,{en:"Show more ($1 left)",de:"Mehr anzeigen ($1 übrig)"}],
-[/^(\d+(?:[.,]\d+)?)日$/,{en:"day $1",de:"$1."}],
-[/^⚠\ (\d+(?:[.,]\d+)?)\ 个附件尚无大陆副本（中国端暂不可下载）$/,{en:"⚠ $1 attachments without mainland copy (not downloadable from China yet)",de:"⚠ $1 Anhänge ohne Festland-Kopie (aus China noch nicht abrufbar)"}],
-[/^（(\d+(?:[.,]\d+)?)\ MB）。规则：≤(\d+(?:[.,]\d+)?)\ MB\ 存数据库（中国大陆直读），更大的走\ Storage\ 并由德国端自动生成大陆副本。$/,{en:"($1 MB). Rule: ≤$2 MB in the database (readable from mainland China); larger files go to Storage and the German side auto-creates a mainland copy.",de:"($1 MB). Regel: ≤$2 MB in der Datenbank (aus China lesbar); größere nach Storage, deutsche Seite erzeugt automatisch eine Festland-Kopie."}],
-[/^）。规则：≤(\d+(?:[.,]\d+)?)\ MB\ 存数据库（中国大陆直读），更大的走\ Storage\ 并由德国端自动生成大陆副本。$/,{en:"). Rule: ≤$1 MB in the database (readable from mainland China); larger files go to Storage and the German side auto-creates a mainland copy.",de:"). Regel: ≤$1 MB in der Datenbank (aus China lesbar); größere nach Storage, deutsche Seite erzeugt automatisch eine Festland-Kopie."}],
-[/^✓\ 一键确认已匹配（(\d+(?:[.,]\d+)?)）$/,{en:"✓ Confirm all matched ($1)",de:"✓ Alle Treffer bestätigen ($1)"}],
-[/^⚙\ 关键词规则（(\d+(?:[.,]\d+)?)）$/,{en:"⚙ Keyword rules ($1)",de:"⚙ Schlüsselwort-Regeln ($1)"}],
-[/^已导出\ (\d+(?:[.,]\d+)?)\ 笔（总部格式）$/,{en:"Exported $1 rows (HQ format)",de:"$1 Zeilen exportiert (Zentralen-Format)"}],
-[/^预览附件（(\d+(?:[.,]\d+)?)）$/,{en:"Preview attachment ($1)",de:"Anhang ansehen ($1)"}],
-[/^已跳过\ (\d+(?:[.,]\d+)?)\ 笔「按户名\+金额」匹配的流水，请逐笔核对后确认$/,{en:"Skipped $1 name+amount matches; verify and confirm them individually",de:"$1 Treffer nach Name+Betrag übersprungen; bitte einzeln prüfen und bestätigen"}],
-[/^平台未录入这些发票号：(\d+(?:[.,]\d+)?)——请先在应收\/应付录入$/,{en:"These invoice numbers are not in the platform: $1 — enter them under AR/AP first",de:"Diese Rechnungsnummern fehlen in der Plattform: $1 — zuerst unter Debitoren/Kreditoren erfassen"}],
-[/^(\d+(?:[.,]\d+)?)\ 张已付清\/已收讫，确认时仅关联流水号、不再重复记账$/,{en:"$1 already settled; confirming attaches the bank ref only, no duplicate booking",de:"$1 bereits beglichen; Bestätigen verknüpft nur die Bankreferenz, keine Doppelbuchung"}],
-[/^🧹\ 清理重复到账（(\d+(?:[.,]\d+)?)）$/,{en:"🧹 Clean duplicate receipts ($1)",de:"🧹 Doppelte Eingänge bereinigen ($1)"}],
-[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5)"}],
-[/^🧾\ 员工报销待审核\ (\d+(?:[.,]\d+)?)\ 单$/,{en:"🧾 $1 expense claims awaiting review",de:"🧾 $1 Spesenabrechnungen zur Prüfung"}],
-[/^报销单\ (\d+(?:[.,]\d+)?)$/,{en:"Claim $1",de:"Abrechnung $1"}],
-[/^已转入应付运营类发票\ (\d+(?:[.,]\d+)?)$/,{en:"Transferred to AP operating invoice $1",de:"In Kreditoren (Betrieb) übernommen $1"}],
-[/^✓\ 批量批准并生成\ PDF（(\d+(?:[.,]\d+)?)）$/,{en:"✓ Approve selected & generate PDF ($1)",de:"✓ Ausgewählte genehmigen & PDF ($1)"}],
-[/^已并入批次\ (\d+(?:[.,]\d+)?)\ →\ 应付运营类发票$/,{en:"Included in batch $1 → AP operating invoice",de:"In Abrechnung $1 → Betriebsrechnung"}],
-[/^🧮\ 净额≠明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧮 Net ≠ lines ($1)",de:"🧮 Netto ≠ Positionen ($1)"}],
-[/^🧮\ 发票净额\ ≠\ 服务项明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧮 Invoice net ≠ service lines ($1)",de:"🧮 Rechnungsnetto ≠ Leistungspositionen ($1)"}],
-[/^⏳\ 待合并\ (\d+(?:[.,]\d+)?)（本机\ (\d+(?:[.,]\d+)?)）$/,{en:"⏳ Pending merge $1 (this device $2)",de:"⏳ Ausstehend $1 (dieses Gerät $2)"}],
-[/^⏳\ 待合并\ (\d+(?:[.,]\d+)?)$/,{en:"⏳ Pending merge $1",de:"⏳ Ausstehend $1"}],
-[/^🧾\ 税额≠明细（(\d+(?:[.,]\d+)?)）$/,{en:"🧾 VAT ≠ lines ($1)",de:"🧾 USt ≠ Positionen ($1)"}],
-[/^％\ 费率行核对（(\d+(?:[.,]\d+)?)）$/,{en:"％ Rate lines check ($1)",de:"％ Prozentpositionen prüfen ($1)"}],
-[/^📍\ 地点簿（(\d+(?:[.,]\d+)?)）$/,{en:"📍 Locations ($1)",de:"📍 Orte ($1)"}],
-[/^📍\ 派送费须填写收发货地址（从地点簿选择，输入名称\/城市联想；选不到点「＋\ 地点」新建；收货地址最多(\d+(?:[.,]\d+)?)个）$/,{en:"📍 Delivery lines need pick-up and delivery addresses (choose from the location book by typing name/city; click \"＋ Location\" to add; up to $1 delivery addresses)",de:"📍 Zustellzeilen brauchen Abhol- und Lieferadresse (aus dem Ortsverzeichnis per Name/Ort wählen; „＋ Ort\" für neue; bis zu $1 Lieferadressen)"}],
-[/^(\d+(?:[.,]\d+)?)'\ 集装箱$/,{en:"$1' container",de:"$1'-Container"}],
-[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5/$6)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5/$6)"}],
-[/^(\d+(?:[.,]\d+)?)\ 额度\(建议\ (\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)\)$/,{en:"$1 quota (suggested $2/$3/$4/$5/$6/$7)",de:"$1 Anspruch (Vorschlag $2/$3/$4/$5/$6/$7)"}],
-[/^休假中 · 代办 (.+)$/,{en:"On leave · deputy $1",de:"Abwesend · Vertretung $1"}],
-[/^默认 (.+)$/,{en:"Default $1",de:"Standard $1"}],
-[/^代办中（(.+) 休假）$/,{en:"Covering ($1 on leave)",de:"Vertretung ($1 abwesend)"}],
-[/^制作人：(.+)$/,{en:"Creator: $1",de:"Ersteller: $1"}],
-[/^(.+) (\d{4}-\d{2}-\d{2})→(\d{4}-\d{2}-\d{2}) 休假$/,{en:"$1 on leave $2→$3",de:"$1 abwesend $2→$3"}],
-[/^申请人：(.+)　·　假日历：NRW（北威州）$/,{en:"Applicant: $1 · holiday calendar: NRW",de:"Antragsteller: $1 · Feiertage: NRW"}],
-[/^代办中（(.+) 休假）(\d+) 单$/,{en:"Covering ($1 on leave) $2",de:"Vertretung ($1) $2"}],
-[/^⚠ 关键人依赖：(.+) —— 单人占比超过 (\d+)%，建议分散或安排代办$/,{en:"⚠ Key-person risk: $1 — one person above $2%; spread the load or assign a deputy",de:"⚠ Schlüsselperson: $1 — eine Person über $2%; verteilen oder Vertretung"}],
-[/^⚠ (.+)（近(\d+)个月收入 (\d+)%）$/,{en:"⚠ $1 (revenue last $2 months $3%)",de:"⚠ $1 (Umsatz $2 Monate $3%)"}],
-[/^(.+)（在途订单 (\d+)%）$/,{en:"$1 (active orders $2%)",de:"$1 (laufende Aufträge $2%)"}],
-[/^(.+)（跟进中询价 (\d+)%）$/,{en:"$1 (open inquiries $2%)",de:"$1 (offene Anfragen $2%)"}],
-[/^关键人依赖：(.+) —— 单人占比超过 (\d+)%，建议分散或安排代办$/,{en:"Key-person risk: $1 — above $2%; spread or assign a deputy",de:"Schlüsselperson: $1 — über $2%; verteilen oder Vertretung"}],
-[/^无单人占比超过 (\d+)% 的维度，依赖分散$/,{en:"No dimension with one person above $1% — well spread",de:"Keine Person über $1% — gut verteilt"}],
-[/^本月成本 €(.+)：(\d+(?:\.\d+)?)% 为精确匹配(（含手动指定 (\d+(?:\.\d+)?)%）)? · (\d+(?:\.\d+)?)% 为同类匹配 · (\d+(?:\.\d+)?)% 为同单分摊估算(.*)$/,{en:"Costs this month €$1: $2% exact match$3 · $5% category match · $6% pro-rata estimate$7",de:"Kosten diesen Monat €$1: $2% exakt$3 · $5% Kategorie · $6% anteilig geschätzt$7"}],
-[/^(.+) · 年假$/,{en:"$1 · leave",de:"$1 · Urlaub"}],
-[/^(.+) · 病假$/,{en:"$1 · sick",de:"$1 · krank"}],
-[/^(.+) · 调休$/,{en:"$1 · comp time",de:"$1 · Ausgleich"}],
-[/^(.+) · 不在$/,{en:"$1 · absent",de:"$1 · abwesend"}],
-[/^(.+) · 港口$/,{en:"$1 · Port",de:"$1 · Hafen"}],
-[/^(.+) · 关务$/,{en:"$1 · Customs",de:"$1 · Zoll"}],
-[/^(.+) · 运输$/,{en:"$1 · Transport",de:"$1 · Transport"}],
-[/^(.+) · 派送$/,{en:"$1 · Delivery",de:"$1 · Zustellung"}],
-[/^(.+) · 其他$/,{en:"$1 · Other",de:"$1 · Sonstiges"}],
-[/^🧹 清理重复应收发票（(\\d+) 张）$/,{en:"🧹 Remove duplicate AR invoices ($1)",de:"🧹 Doppelte Debitorenrechnungen bereinigen ($1)"}],
-[/^删除这 (\\d+) 张重复发票$/,{en:"Delete these $1 duplicates",de:"Diese $1 Duplikate löschen"}],
-[/^已清理 (\\d+) 张重复发票$/,{en:"$1 duplicate invoices removed",de:"$1 doppelte Rechnungen entfernt"}],
-[/^✓ 已合并 (\\d+) 条$/,{en:"✓ $1 records merged",de:"✓ $1 Datensätze zusammengeführt"}],
-[/^🛃 关税文件（(\d+) 份）：在 sevDesk 开票时作为附件挂上，生成完整电子发票后再上传到这里$/,{en:"🛃 Customs documents ($1): attach them to the invoice in sevDesk, then upload the complete e-invoice here",de:"🛃 Zolldokumente ($1): in sevDesk an die Rechnung anhängen, dann die vollständige E-Rechnung hier hochladen"}],
-[/^关税文件（(\d+) 份）$/,{en:"Customs documents ($1)",de:"Zolldokumente ($1)"}],
-[/^🛃 合并关税文件（(\d+) 份）$/,{en:"🛃 Merge customs documents ($1)",de:"🛃 Zolldokumente zusammenführen ($1)"}],
-[/^已选 (\d+) 张 · 合计$/,{en:"$1 selected · total",de:"$1 ausgewählt · Summe"}],
-[/^(应收|应付)未结发票(.*)$/,{en:"Open invoices$2",de:"Offene Rechnungen$2"}],
-[/^已逾期 (\d+) 天 · ETA (.+)$/,{en:"$1 days overdue · ETA $2",de:"$1 Tage überfällig · ETA $2"}],
-[/^提货 (\S+)( · 未提)?$/,{en:"Pickup $1",de:"Abholung $1"}],
-[/^💡 别忘了另加服务项：(.+)$/,{en:"💡 Remember to add the service: $1",de:"💡 Leistung nicht vergessen: $1"}],
-[/^营业 (.+)$/,{en:"Hours $1",de:"Zeiten $1"}],
-[/^联系 (.+)$/,{en:"Contact $1",de:"Kontakt $1"}],
-[/^(\d+) 天未更新$/,{en:"$1 days without update",de:"$1 Tage ohne Änderung"}],
-[/^(\d+) 张 · 最久 (\d+) 天$/,{en:"$1 invoices · oldest $2 days",de:"$1 Rechnungen · älteste $2 Tage"}],
-[/^已通知、尚未开票（(\d+) 张）$/,{en:"Handed over, not yet invoiced ($1)",de:"Übergeben, noch nicht fakturiert ($1)"}],
-[/^银行余额（(.+)）$/,{en:"Bank balance ($1)",de:"Bankbestand ($1)"}],
-[/^(\d{4}) 年 (\d+) 月$/,{en:"$2/$1",de:"$2/$1"}],
-[/^(\S+) 起的一周预计净流出 (€ [\d.]+)$/,{en:"Week from $1: expected net outflow $2",de:"Woche ab $1: erwarteter Nettoabfluss $2"}],
-[/^当周到期应付 (€ [\d.]+)，到期应收 (€ [\d.]+)$/,{en:"AP due that week $1, AR due $2",de:"Fällige Verbindlichkeiten $1, fällige Forderungen $2"}],
-[/^另有已过到期日的：应收 (€ [\d.]+) 未收，应付 (€ [\d.]+) 未付，不在上面的柱子里。$/,{en:"Already past due and not in the bars above: AR $1 unpaid, AP $2 unpaid.",de:"Bereits überfällig und nicht in den Balken: Forderungen $1 offen, Verbindlichkeiten $2 offen."}],
-[/^逾期应收 (€ [\d.]+) · (\d+) 张$/,{en:"Overdue AR $1 · $2 invoices",de:"Überfällige Forderungen $1 · $2 Rechnungen"}],
-[/^(\d+) 张 · 最久 (\d+) 天 · 上次催款 (\S+)$/,{en:"$1 invoices · oldest $2 days · last reminder $3",de:"$1 Rechnungen · älteste $2 Tage · letzte Mahnung $3"}],
-[/^(\d+) 张 · 最久 (\d+) 天 · 承诺 (\S+) 付$/,{en:"$1 invoices · oldest $2 days · promised for $3",de:"$1 Rechnungen · älteste $2 Tage · zugesagt für $3"}],
-[/^(\d+) 张 · 最久 (\d+) 天 · 尚未催款$/,{en:"$1 invoices · oldest $2 days · no reminder yet",de:"$1 Rechnungen · älteste $2 Tage · noch nicht gemahnt"}],
-[/^早上好，(.+)$/,{en:"Good morning, $1",de:"Guten Morgen, $1"}],
-[/^中午好，(.+)$/,{en:"Good afternoon, $1",de:"Guten Tag, $1"}],
-[/^下午好，(.+)$/,{en:"Good afternoon, $1",de:"Guten Tag, $1"}],
-[/^晚上好，(.+)$/,{en:"Good evening, $1",de:"Guten Abend, $1"}]
-);
 
 const CO_OTHER=(typeof APP_CO!=='undefined'&&APP_CO==='hk')?'de':'hk';
 
