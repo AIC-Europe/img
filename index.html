@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.7</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.8</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1889,7 +1889,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=44.7;
+const APP_VERSION=44.8;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -2614,6 +2614,7 @@ function enterApp(){
   try{brInit();}catch(e){}
   try{cuInit();}catch(e){}
   try{mdInit();}catch(e){}
+  try{hiInit();}catch(e){}
   try{dfInit();}catch(e){}
   try{lcInit();}catch(e){}
   try{if(session&&session.role==='finance'&&typeof errlogLoad==='function'){setTimeout(function(){errlogLoad();authStatLoad();},5000);setInterval(function(){errlogLoad();authStatLoad();},600000);}}catch(e){}
@@ -7626,7 +7627,7 @@ async function arcRun(m){
 window.arcRun=arcRun;
 
 function arcMissingMonths(){
-  let first='';for(const x of ariItems){if(x.deleted||!x.invNo||!x.invDate)continue;const m=x.invDate.slice(0,7);if(!first||m<first)first=m;}
+  let first='';for(const x of ariItems){if(x.deleted||!x.invNo||!x.invDate||x.imp)continue; const m=x.invDate.slice(0,7);if(!first||m<first)first=m;}
   if(!first)return [];
   const now=new Date();const last=ymLocal(new Date(now.getFullYear(),now.getMonth()-1,1));
   const out=[];let d=new Date(first+'-01T00:00:00');
@@ -8026,7 +8027,7 @@ function healthCalc(){
   const cli=(meta.clients||[]).filter(function(c){return c&&c.name;});
   add('cliCountry','客户档案缺「国家」',cli.filter(function(c){return !c.country&&!c.inactive;}).length,'warn','大表「客户国家」列依赖此字段','base');
   const arLive=ariItems.filter(function(x){return !x.deleted&&x.invNo&&!x.storno&&!x.cancelledBy;});
-  add('arFile','应收发票无附件',arLive.filter(function(x){return !(x.files||[]).length;}).length,'warn','月度归档会缺凭证','arifiles');
+  add('arFile','应收发票无附件',arLive.filter(function(x){return !x.imp&&!(x.files||[]).length;}).length, 'warn','月度归档会缺凭证','arifiles');
   const apEnt=apItems.filter(function(x){return !x.deleted&&x.kind!=='ops'&&x.invNo&&x.amount!==null&&x.amount!==undefined&&x.amount!=='';});
 
   let dirtyNet=0;
@@ -8087,14 +8088,14 @@ function healthCalc(){
   try{const sm=(typeof ordSaleMisScan==='function')?ordSaleMisScan().length:0;add('ordSaleMis','在途订单售价字段与服务项合计不一致',sm,'warn',sm?'下次改服务项或对接财务时自动对齐；也可在订单详情点「设为客户售价」':'','ord');}catch(e){}
 
   try{const K=kpCalc();add('keyPerson','关键人依赖（单人占比 ≥ '+K.threshold+'%）',K.risky.length,'warn',K.text,'tm');}catch(e){}
-  add('apFile','应付发票无附件',apEnt.filter(function(x){return !(x.files||[]).length;}).length,'warn','月度归档会缺凭证','apall');
-  add('apOrd','应付成本明细缺单号/未拆分',apEnt.filter(function(x){return !(x.costLines||[]).length||x.costLines.some(function(l){return !l.ord;});}).length,'bad','大表无法匹配成本','apall');
+  add('apFile','应付发票无附件',apEnt.filter(function(x){return !x.imp&&!(x.files||[]).length;}).length,'warn','月度归档会缺凭证','apall');
+  add('apOrd','应付成本明细缺单号/未拆分',apEnt.filter(function(x){return !x.imp&&(!(x.costLines||[]).length||x.costLines.some(function(l){return !l.ord;}));}).length,'bad','大表无法匹配成本','apall');
   let mism=0;const byNo={};for(const o of ordItems){if(!o.deleted&&o.orderNo)byNo[o.orderNo]=o;}
   for(const x of apEnt)for(const l of (x.costLines||[])){if(!l.ord||l.matchSvc)continue;const o=byNo[l.ord];if(o&&(o.svc||[]).length&&!o.svc.some(function(sl){return sl.name===l.svc;}))mism++;}
   add('svcMis','成本行服务项与订单收入侧不一致',mism,'warn','大表走同类/同单分摊；可在成本行「归为收入项」指定','apall');
   let dup=0;try{const g={};for(const x of apItems){if(x.deleted||!x.invNo||!x.supplier)continue;const k=apSupNorm(x.supplier)+'|'+apInvNorm(x.invNo);(g[k]=g[k]||[]).push(x);}for(const k in g)if(g[k].length>1)dup++;}catch(e){}
   add('dup','重复发票号（供应商+发票号）',dup,'bad','应付「🔍 重复发票号体检」导出清单','apall');
-  add('own','到账待认领业务负责人',payments.filter(function(p){return !p.deleted&&!p.owner;}).length,'warn','影响业务员分析与回款跟进','unrec');
+  add('own','到账待认领业务负责人',payments.filter(function(p){return !p.deleted&&!p.owner&&!p.imp;}).length,'warn','影响业务员分析与回款跟进','unrec');
   let ovd=0,ovdAmt=0;try{ariAllocMap();const t=todayStr();for(const x of arLive){if(x.settledManual)continue;const rest=(Number(x.gross)||0)-ariPaid(x);if(rest>0.005&&x.due&&x.due<t){ovd++;ovdAmt+=rest;}}}catch(e){}
   add('ovd','逾期应收',ovd,'bad',ovd?('合计 '+fmt(ovdAmt)):'','ovd');
   let stall=0;try{for(const o of ordItems){if(o.deleted||o.flag||o.type==='inq')continue;if(typeof ordStalled==='function'&&ordStalled(o))stall++;}}catch(e){}
@@ -13361,7 +13362,7 @@ function ariPeriodStats(m){
     const s=ariState(x);if(s==='toinv')continue;
     const g=Number(x.gross)||0,pd=ariPaid(x),rest=g-pd;
     P.sum+=g;P.n++;P.paid+=Math.min(pd,g);
-    if(s!=='paid'){P.open+=rest;P.openN++;if(s==='overdue'){P.over+=rest;P.overN++;}}
+    if(s!=='paid'&&s!=='storno'){P.open+=rest;P.openN++;if(s==='overdue'){P.over+=rest;P.overN++;}}
   }
   for(const k of ['sum','paid','open','over'])P[k]=Math.round(P[k]*100)/100;
   P.rate=P.sum?Math.round(P.paid/P.sum*100):null;return P;
@@ -13373,7 +13374,7 @@ function ariRenderStats(){
     if(x.deleted)continue;
     const s=ariState(x);
     const rest=(Number(x.gross)||0)-ariPaid(x);
-    if(x.currency==='EUR'&&s!=='paid'&&s!=='toinv'){open+=rest;openN++;}
+    if(x.currency==='EUR'&&s!=='paid'&&s!=='toinv'&&s!=='storno'){open+=rest;openN++;}
     if(s==='toinv')toinv++;
     if(s==='soon'){soon++;if(x.currency==='EUR')soonSum+=rest;}
     if(s==='overdue'){over++;if(x.currency==='EUR')overSum+=rest;}
@@ -15588,6 +15589,306 @@ function ariWoBtns(x,act,left){
 window.ariWoInfo=ariWoInfo;window.ariWoApply=ariWoApply;window.ariWoUndo=ariWoUndo;window.ariWoOpen=ariWoOpen;window.ariWoUndoOpen=ariWoUndoOpen;window.ARI_WO_MAX=ARI_WO_MAX;
 window.ariWoProbe=function(x){return {last:x?ariPayInfo(x).last:"",payAlloc:function(pid){const p=payments.find(function(q){return q.id===pid;});return p?payAllocSum(p):null;},cands:ariMgCandidates()};};
 
+let _hiPkg=null;
+function hiCan(){return !!session&&session.name==='Emma'&&typeof CO!=='undefined'&&CO.key==='de';}
+function hiState(batch){const s=(meta.histImport||{})[batch];return s||null;}
+function hiActive(batch){const s=hiState(batch);return !!(s&&s.at&&!s.undoneAt);}
+const _hiR2=function(v){return Math.round((Number(v)||0)*100)/100;};
+function hiInvN(s){return String(s||'').toLowerCase().replace(/[^0-9a-z]/g,'');}
+function hiNameN(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function hiCheckPkg(p){
+  const e=[];
+  if(!p||p.kind!=='img-hist-import')e.push('不是历史导入包（kind 不对）');
+  else{if(!/^[A-Z0-9]{3,12}$/.test(String(p.batch||'')))e.push('批次号无效');
+    for(const k of ['orders','ari','ap','bank'])if(!Array.isArray(p[k]))e.push('缺少 '+k);}
+  return e;
+}
+
+function hiPlan(p){
+  const err=hiCheckPkg(p);const R={err:err,batch:p&&p.batch,ord:{add:[],skip:[]},ari:{add:[],skip:[]},ap:{add:[],skip:[]},bank:{add:[],skip:[]},cli:[],sup:[]};
+  if(err.length)return R;
+  if(hiActive(p.batch))err.push('批次 '+p.batch+' 已于 '+ymdLocal(new Date(hiState(p.batch).at))+' 导入过；如需重导，请先「撤回本批」');
+  const ordHave=new Set(ordItems.filter(function(o){return !o.deleted&&o.orderNo;}).map(function(o){return String(o.orderNo).trim();}));
+  for(const o of p.orders){if(ordHave.has(String(o.orderNo).trim()))R.ord.skip.push(o);else R.ord.add.push(o);}
+  const ariHave=new Set(ariItems.filter(function(x){return !x.deleted&&x.invNo;}).map(function(x){return String(x.invNo).trim();}));
+  for(const x of p.ari){if(ariHave.has(String(x.invNo).trim()))R.ari.skip.push(x);else R.ari.add.push(x);}
+  const apLive=apItems.filter(function(x){return !x.deleted&&x.invNo;});
+  const apBy={};for(const x of apLive){(apBy[hiInvN(x.invNo)]=apBy[hiInvN(x.invNo)]||[]).push(x);}
+  for(const a of p.ap){const c=apBy[hiInvN(a.invNo)]||[];
+    const hit=c.find(function(x){return hiNameN(x.supplier).slice(0,5)===hiNameN(a.supplier).slice(0,5)||Math.abs(Math.abs(Number(x.amount)||0)-Math.abs(Number(a.amount)||0))<0.02;});
+    if(hit)R.ap.skip.push(a);else R.ap.add.push(a);}
+  const txHave=new Set(bankItems.map(function(x){return String(x.txNo);}));
+  for(const b of p.bank){if(txHave.has(String(b.txNo)))R.bank.skip.push(b);else R.bank.add.push(b);}
+  const cl=new Set((meta.clients||[]).map(function(c){return c.name;}));const su=new Set((meta.suppliers||[]).map(function(c){return c.name;}));
+  for(const x of R.ari.add){if(x.customer&&!cl.has(x.customer)){cl.add(x.customer);R.cli.push(x.customer);}}
+  for(const o of R.ord.add){if(o.customer&&!cl.has(o.customer)){cl.add(o.customer);R.cli.push(o.customer);}}
+  for(const a of R.ap.add){if(a.supplier&&!su.has(a.supplier)){su.add(a.supplier);R.sup.push(a.supplier);}}
+  return R;
+}
+window.hiPlan=hiPlan;
+
+async function hiApply(p,opt){
+  opt=opt||{};
+  if(!hiCan())throw new Error('只有 Emma 可以在德国公司执行历史导入');
+  const plan=hiPlan(p);if(plan.err.length)throw new Error(plan.err.join('；'));
+  const B=p.batch,now=Date.now(),me=session.name,TAG='历史导入 '+B;
+  const step=function(t){try{if(opt.onStep)opt.onStep(t);}catch(e){}};
+  step('生成快照…');
+  const snapOk=await saveSnapshot('历史导入前（'+B+'）');
+  if(!snapOk&&!opt.noSnapOk)throw new Error('执行前快照没有成功，已停止（未写入任何数据）');
+  const tsOf=function(d){const t=new Date(String(d||'')+'T12:00:00').getTime();return isFinite(t)?t:now;};
+  const uid=function(pre,i){return pre+'H'+now.toString(36)+String(i).padStart(4,'0')+Math.random().toString(36).slice(2,5);};
+  const C={ord:0,ari:0,ap:0,bank:0,pay:0,apPay:0,arSev:0,apSev:0,settled:0,nos:0,cli:0,sup:0,pending:0,warn:[]};
+
+  step('订单…');
+  const newOrd=[];
+  plan.ord.add.forEach(function(o,i){const t=tsOf(o.date);
+    const r={id:uid('o',i),type:'order',orderNo:o.orderNo,customer:o.customer,owner:'',salePrice:_hiR2(o.salePrice),saleCur:'EUR',vatRate:Number(o.vatRate)||0,
+      desc:'2026 年 1–8 月历史数据（sevDesk 发票 '+(o.invs||[]).join('、')+'）',step:7,flag:'closed',stepAt:t,flagAt:t,svc:[],quotes:[],
+      log:[{t:now,by:me,txt:TAG+'：按 sevDesk 发票补录（无服务项明细），状态直接为已完结'}],comments:[],createdBy:TAG,createdAt:t,up:now,imp:B};
+    if(o.firstInv)r.inv={no:o.firstInv.no,date:o.firstInv.date,amount:_hiR2(o.firstInv.gross),gross:_hiR2(o.firstInv.gross),cur:'EUR',vatRate:Number(o.vatRate)||0,by:TAG,time:now};
+    ordItems.push(r);newOrd.push(r);C.ord++;});
+
+  step('应收…');
+  const newAri=[];const grpId={};
+  plan.ari.add.forEach(function(x,i){
+    const r={id:uid('ai',i),customer:x.customer,orderNo:x.orderNo||'',invNo:x.invNo,invDate:x.invDate,due:x.due||x.invDate,term:Math.max(0,Math.round((tsOf(x.due)-tsOf(x.invDate))/864e5))||0,
+      net:_hiR2(x.net),vatRate:Number(x.vatRate)||0,vat:_hiR2(x.vat),gross:_hiR2(x.gross),currency:x.currency||'EUR',note:x.note||TAG,
+      fromImport:true,comments:[],createdBy:TAG,createdAt:tsOf(x.invDate),_up:now,imp:B};
+    if(x.lines&&x.lines.length)r.lines=x.lines.map(function(l){return {name:l.name,qty:l.qty,price:l.price,vat:Number(x.vatRate)||0,cur:'EUR'};});
+    if(x.grp){const g=grpId[x.invNo]||(grpId[x.invNo]='mgH'+now.toString(36)+i);r.mergeInv={id:g,i:x.grp.i,n:x.grp.n,total:_hiR2(x.grp.total),orders:x.grp.orders,by:TAG,at:now,adj:0};}
+    if(x.storno)r.storno=true;
+    r._hi={key:x.key,sevOpen:x.sevOpen,sevPaid:x.sevPaid||'',invGross:x.invGross,opening:!!x.opening,open2025:x.open2025,stornoOfNo:x.stornoOfNo||''};
+    ariItems.push(r);newAri.push(r);C.ari++;});
+  for(const r of newAri){const no=r._hi.stornoOfNo;if(!r.storno||!no)continue;
+    const orig=newAri.filter(function(y){return y.invNo===no&&!y.storno;});
+    if(orig.length){r.stornoOf=orig[0].id;r.note=(r.note?r.note+' · ':'')+'冲销发票 → 原发票 '+no;orig.forEach(function(y){y.cancelledBy=r.invNo;y.note=(y.note?y.note+' · ':'')+'已冲销 → '+r.invNo;});}
+    else{r.note=(r.note?r.note+' · ':'')+'冲销发票 → 原发票 '+no+'（原票不在本批）';}}
+
+  step('应付…');
+  const newAp=[];const apByKey={};
+  plan.ap.add.forEach(function(a,i){const t=tsOf(a.invDate);
+    const r={id:uid('ap',i),kind:'biz',cat:'',recur:false,supplier:a.supplier,invNo:a.invNo,amount:_hiR2(a.amount),netAmount:_hiR2(a.netAmount),currency:a.currency||'EUR',invDate:a.invDate,
+      due:a.due||a.invDate,term:Math.max(0,Math.round((tsOf(a.due)-t)/864e5))||0,orderNo:a.orderNo||'',costLines:(a.costLines||[]).map(function(l){return {svc:l.svc,ord:l.ord,net:_hiR2(l.net),vat:_hiR2(l.vat),gross:_hiR2(l.gross),pt:l.pt?1:0};}),
+      note:a.note||TAG,payments:[],files:[],uploadedBy:TAG,uploadedAt:t,enteredBy:TAG,enteredAt:t,comments:[{author:me,role:'finance',text:TAG+'：按 sevDesk 凭证补录（PDF 附件未随本批导入）',time:now}],up:now,imp:B};
+    r._hi={key:a.key,sevOpen:a.sevOpen,sevPaid:a.sevPaid||''};
+    apItems.push(r);newAp.push(r);apByKey[a.key]=r;C.ap++;});
+
+  step('银行流水与分配…');
+  try{alcInvalidate();}catch(e){}
+  const M0=ariAllocMap();const _add={};
+  const arPaid=function(y){if(y.settledManual||y.storno||y.cancelledBy)return Number(y.gross)||0;return _hiR2((M0[y.id]||0)+(_add[y.id]||0));};
+  const bks=plan.bank.add.slice().sort(function(a,b){return (a.date+(a.time||'')).localeCompare(b.date+(b.time||''));});
+  const newPays=[];
+  for(const b of bks){
+    const tx=Object.assign({},b,{id:'bk'+b.txNo,importedAt:now,importedBy:me,src:TAG,up:now,imp:B});delete tx.refsRaw;
+    const m=b.match?JSON.parse(JSON.stringify(b.match)):null;
+    if(m&&m.kind==='ar'){
+      const nos=[];for(const r of m.refs){if(r.no&&nos.indexOf(r.no)<0)nos.push(r.no);}
+      let xs=[];for(const no of nos){xs=xs.concat(ariItems.filter(function(y){return !y.deleted&&y.invNo===no&&!y.storno&&!y.cancelledBy;}).sort(function(a,c){return ((a.mergeInv&&a.mergeInv.i)||0)-((c.mergeInv&&c.mergeInv.i)||0);}));}
+      if(!xs.length){tx.status='pending';tx.match=null;tx.hint='[历史导入] 附言里的发票在平台里找不到：'+nos.join(' ');C.pending++;}
+      else{
+        const al=bankAllocate(xs.map(function(y){return {id:y.id,no:y.invNo,open:_hiR2((Number(y.gross)||0)-arPaid(y))};}),tx.amount);
+        const alloc=[];for(const r of al.refs){if(r.linkOnly||r.unalloc)continue;alloc.push({invId:r.id,invNo:r.no,amount:r.amount});}
+        const amt=_hiR2(alloc.reduce(function(s,a){return s+a.amount;},0));
+        if(amt>0.005){
+          const byC={};for(const a of alloc){const y=xs.find(function(z){return z.id===a.invId;});const c=(y&&y.customer)||tx.cpName;(byC[c]=byC[c]||[]).push(a);_add[a.invId]=_hiR2((_add[a.invId]||0)+a.amount);}
+          for(const cust of Object.keys(byC)){const al2=byC[cust];const a2=_hiR2(al2.reduce(function(s,a){return s+a.amount;},0));
+            const pay={id:uid('pay',newPays.length),date:tx.date,customer:cust,payer:tx.cpName||cust,amount:a2,currency:'EUR',method:'银行转账',ref:al2.map(function(a){return a.invNo;}).join(' / '),status:'received',
+              alloc:al2,linkIds:al2.map(function(a){return a.invId;}),bankTx:tx.id,bankTxNo:tx.txNo,verify:{result:'ok',by:me,time:now,self:true},booking:{by:me,time:now},
+              note:TAG+'：银行流水 '+tx.txNo+(amt<tx.amount-0.005?('（流水 '+fmt(tx.amount)+'，其余已登记或无对应）'):''),owner:'',createdBy:TAG,createdAt:tsOf(tx.date),comments:[],up:now,imp:B};
+            payments.push(pay);newPays.push(pay);C.pay++;}}
+        m.refs=al.refs.map(function(r){return {id:r.id,no:r.no,amount:r.amount,linkOnly:!!r.linkOnly,unalloc:!!r.unalloc,credit:!!r.credit,partial:!!r.partial};});
+        m.auto=false;m.basis='hist';m.applied={linked:0,created:amt,linkOnly:amt<=0.005,gap:al.gap};m.confirmedBy=me;m.confirmedAt=now;tx.match=m;tx.status='confirmed';}
+    }else if(m&&m.kind==='ap'){
+      const its=[];for(const r of m.refs){let it=null;
+        if(r.key)it=apByKey[r.key]||null;
+        if(!it&&r.key){const no=String(r.key).split('|')[0];it=apItems.find(function(y){return !y.deleted&&hiInvN(y.invNo)===hiInvN(no);})||null;}
+        if(!it&&r.no)it=apItems.find(function(y){return !y.deleted&&hiInvN(y.invNo)===hiInvN(r.no);})||null;
+        if(it&&its.indexOf(it)<0)its.push(it);}
+      if(!its.length){tx.status='pending';tx.match=null;tx.hint='[历史导入] 摘要里的供应商发票在平台里找不到';C.pending++;}
+      else{const al=bankAllocate(its.map(function(it){return {id:it.id,no:it.invNo,open:_hiR2((Number(it.amount)||0)-apPaidSum(it)),extra:{ord:it.orderNo||''}};}),tx.amount);
+        for(const r of al.refs){if(r.linkOnly||r.unalloc)continue;const it=its.find(function(y){return y.id===r.id;});
+          (it.payments=it.payments||[]).push({amount:r.amount,date:tx.date,by:me,note:TAG+'：银行流水 '+tx.txNo+(r.credit?'（贷记单冲抵）':''),time:now,bankTx:tx.id,bankTxNo:tx.txNo,imp:B});
+          if(!it.imp)it.up=now;C.apPay++;}
+        m.refs=al.refs.map(function(r){return {id:r.id,no:r.no,ord:r.ord||'',amount:r.amount,linkOnly:!!r.linkOnly,unalloc:!!r.unalloc,credit:!!r.credit,partial:!!r.partial};});
+        m.auto=false;m.basis='hist';m.applied={linked:0,created:_hiR2(al.refs.reduce(function(s,r){return s+((r.linkOnly||r.unalloc)?0:r.amount);},0)),gap:al.gap};m.confirmedBy=me;m.confirmedAt=now;tx.match=m;tx.status='confirmed';}
+    }else if(m){m.auto=false;m.basis='hist';m.confirmedBy=me;m.confirmedAt=now;tx.match=m;tx.status='confirmed';}
+    else{tx.status='pending';tx.match=null;C.pending++;}
+    bankItems.push(tx);C.bank++;
+  }
+  bankItems.sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);});
+
+  step('按 sevDesk 对齐收付款状态…');
+  const byNo={};for(const r of newAri){(byNo[r.invNo]=byNo[r.invNo]||[]).push(r);}
+  for(const no of Object.keys(byNo)){const rows=byNo[no].sort(function(a,c){return ((a.mergeInv&&a.mergeInv.i)||0)-((c.mergeInv&&c.mergeInv.i)||0);});const h=rows[0]._hi;
+    if(rows.some(function(y){return y.storno||y.cancelledBy;}))continue;
+    const gross=_hiR2(rows.reduce(function(s,y){return s+(Number(y.gross)||0);},0));
+    let openWant=null,pdate=h.sevPaid||'';
+    if(h.sevOpen!==null&&h.sevOpen!==undefined)openWant=_hiR2(h.sevOpen);
+    else if(h.opening)openWant=_hiR2(h.open2025);
+    if(openWant===null)continue;
+    const paid=_hiR2(rows.reduce(function(s,y){return s+arPaid(y);},0));
+    const diff=_hiR2(gross-openWant-paid);
+    if(Math.abs(diff)<=0.005)continue;
+    if(gross>0&&diff<0){C.warn.push('应收 '+no+'：1–8 月流水已收 '+fmt(paid)+'，比 sevDesk 已收多 '+fmt(-diff));continue;}
+    if(gross<0&&diff>0){C.warn.push('贷记单 '+no+'：冲抵金额与 sevDesk 不一致');continue;}
+    if(!h.opening&&Math.abs(paid)<=0.005&&Math.abs(openWant)<=0.005){rows.forEach(function(y){y.settledManual=true;y.note=(y.note?y.note+' · ':'')+'sevDesk 已标记收讫'+(pdate?'（'+pdate+'）':'');});C.settled++;continue;}
+
+    const parts=[];let left=diff;
+    if(h.opening){const pre=_hiR2(gross-_hiR2(h.open2025));if(pre>0.005){const a=_hiR2(Math.min(pre,left));if(a>0.005){parts.push({amt:a,date:'2025-12-31',why:'2025 年已收部分（期初前）'});left=_hiR2(left-a);}}}
+    if(Math.abs(left)>0.005)parts.push({amt:left,date:pdate||rows[0].invDate,why:'按 sevDesk 收款记录（1–8 月流水里没有对应到账）'});
+    for(const pt of parts){
+      let rest=pt.amt;const alloc=[];
+      for(const y of rows){if(Math.abs(rest)<=0.005)break;const op=_hiR2((Number(y.gross)||0)-arPaid(y));const a=gross>0?_hiR2(Math.min(op,rest)):_hiR2(Math.max(op,rest));if(Math.abs(a)<=0.005)continue;alloc.push({invId:y.id,invNo:y.invNo,amount:a});rest=_hiR2(rest-a);_add[y.id]=_hiR2((_add[y.id]||0)+a);}
+      if(!alloc.length)continue;
+      const pay={id:uid('pay',newPays.length),date:pt.date,customer:rows[0].customer,payer:rows[0].customer,amount:_hiR2(pt.amt-rest),currency:'EUR',method:'银行转账',ref:no,status:'received',alloc:alloc,linkIds:alloc.map(function(a){return a.invId;}),
+        verify:{result:'ok',by:me,time:now,self:true},booking:{by:me,time:now},note:TAG+'：'+pt.why,owner:'',createdBy:TAG,createdAt:tsOf(pt.date),comments:[],up:now,imp:B};
+      payments.push(pay);newPays.push(pay);C.arSev++;}}
+  try{alcInvalidate();}catch(e){}
+  for(const r of newAp){const h=r._hi;if(h.sevOpen===null||h.sevOpen===undefined)continue;
+    const paid=_hiR2(apPaidSum(r));const diff=_hiR2((Number(r.amount)||0)-_hiR2(h.sevOpen)-paid);
+    if(Math.abs(diff)<=0.005)continue;
+    if((r.amount>=0&&diff<0)||(r.amount<0&&diff>0)){C.warn.push('应付 '+r.supplier+' '+r.invNo+'：1–8 月流水已付 '+fmt(paid)+'，与 sevDesk 已付不一致');continue;}
+    r.payments.push({amount:diff,date:h.sevPaid||r.invDate,by:me,note:TAG+'：按 sevDesk 付款记录（1–8 月流水里没有对应付款）',time:now,imp:B});C.apSev++;}
+  for(const r of newAri)delete r._hi;for(const r of newAp)delete r._hi;
+
+  for(const n of plan.cli){(meta.clients=meta.clients||[]).push({id:'cl'+now.toString(36)+Math.random().toString(36).slice(2,6),name:n,at:now,up:now,createdBy:TAG,imp:B});C.cli++;}
+  for(const n of plan.sup){(meta.suppliers=meta.suppliers||[]).push({id:'su'+now.toString(36)+Math.random().toString(36).slice(2,6),name:n,at:now,up:now,createdBy:TAG,imp:B});C.sup++;}
+
+  step('登记成单号…');
+  try{if(USE_CLOUD&&rtdb&&newOrd.length){const s=await _withTimeout(rtdb.ref(NOS_ROOT.replace(/\/$/,'')).once('value'),20000,'占号表读取');const cur=(s&&s.val())||{};const upd={};
+    for(const o of newOrd){const k=nosKey(o.orderNo);if(cur[k]&&cur[k].id&&cur[k].id!==o.id){C.warn.push('成单号 '+o.orderNo+' 云端已有人登记（'+(cur[k].by||'')+'），订单仍已补录，请核对');continue;}upd[k]={id:o.id,by:me,at:now,imp:B};C.nos++;}
+    if(Object.keys(upd).length)await _withTimeout(rtdb.ref(NOS_ROOT.replace(/\/$/,'')).update(upd),30000,'成单号登记');}}catch(e){C.warn.push('成单号登记未完成：'+(e.message||e));}
+
+  step('保存订单…');await ordSave();
+  step('保存应收…');await ariSaveAll();
+  step('保存到账…');await savePayments();
+  step('保存应付…');await apSave();
+  step('保存银行…');await bankSave();
+  meta.histImport=Object.assign({},meta.histImport||{},{[B]:{at:now,by:me,pkgAt:p.createdAt||'',counts:{ord:C.ord,ari:C.ari,ap:C.ap,bank:C.bank,pay:C.pay+C.arSev,apPay:C.apPay+C.apSev,settled:C.settled,pending:C.pending,cli:C.cli,sup:C.sup},
+    skipped:{ord:plan.ord.skip.length,ari:plan.ari.skip.length,ap:plan.ap.skip.length,bank:plan.bank.skip.length},warn:C.warn.slice(0,50)}});
+  step('保存基础资料…');await metaSave();
+  try{if(typeof auditLog==='function')auditLog(TAG+'：订单 '+C.ord+'、应收 '+C.ari+'、应付 '+C.ap+'、银行流水 '+C.bank+'（待处理 '+C.pending+'）、到账 '+(C.pay+C.arSev)+'、应付付款 '+(C.apPay+C.apSev)+'；跳过已有：订单 '+plan.ord.skip.length+'、应收 '+plan.ari.skip.length+'、应付 '+plan.ap.skip.length+'、流水 '+plan.bank.skip.length);}catch(e){}
+  return C;
+}
+window.hiApply=hiApply;
+
+async function hiUndo(batch,reason){
+  if(!hiCan())throw new Error('只有 Emma 可以撤回历史导入');
+  if(!String(reason||'').trim())throw new Error('请填写撤回原因');
+  if(!hiActive(batch))throw new Error('批次 '+batch+' 没有处于已导入状态');
+  try{await saveSnapshot('撤回历史导入前（'+batch+'）');}catch(e){}
+  const now=Date.now(),me=session.name;const C={ord:0,ari:0,pay:0,ap:0,apPay:0,bank:0};
+  const del=function(x){x.deleted=true;x.deletedAt=now;x.deletedBy=me;x.deleteReason='撤回历史导入 '+batch+'：'+reason;};
+  for(const o of ordItems){if(o.imp===batch&&!o.deleted){del(o);o.up=now;C.ord++;}}
+  for(const x of ariItems){if(x.imp===batch&&!x.deleted){del(x);x._up=now;C.ari++;}}
+  for(const p of payments){if(p.imp===batch&&!p.deleted){del(p);p.up=now;C.pay++;}}
+  for(const a of apItems){if(a.imp===batch){if(!a.deleted){del(a);a.up=now;C.ap++;}}
+    else if((a.payments||[]).some(function(p){return p.imp===batch;})){const n0=a.payments.length;a.payments=a.payments.filter(function(p){return p.imp!==batch;});C.apPay+=n0-a.payments.length;a.up=now;}}
+  const keep=bankItems.filter(function(x){return x.imp!==batch;});C.bank=bankItems.length-keep.length;bankItems=keep;
+  try{alcInvalidate();}catch(e){}
+  await ordSave();await ariSaveAll();await savePayments();await apSave();
+
+  if(USE_CLOUD&&rtdb){await _withTimeout(rtdb.ref(BANK_PATH).set({json:JSON.stringify(bankItems),_at:now,_by:me,_client:CLOUD_CLIENT_ID}),45000,'银行整表写入');}
+  await store.set(BANK_KEY,JSON.stringify(bankItems));
+  meta.histImport[batch]=Object.assign({},meta.histImport[batch],{undoneAt:now,undoneBy:me,undoReason:reason,undo:C});
+  await metaSave();
+  try{if(typeof auditLog==='function')auditLog('撤回历史导入 '+batch+'（'+reason+'）：订单 '+C.ord+'、应收 '+C.ari+'、到账 '+C.pay+'、应付 '+C.ap+'、应付付款 '+C.apPay+'、流水 '+C.bank);}catch(e){}
+  return C;
+}
+window.hiUndo=hiUndo;
+
+function hiVerify(p){
+  const B=p.batch,E=p.expect||{};const out=[];
+
+  const src=bankItems.filter(function(x){return !x.deleted;}).slice().sort(function(a,b){return (a.date+(a.time||'')).localeCompare(b.date+(b.time||''));});
+  const bk=[];let i=0,prev=null;
+  while(i<src.length){let j=i;while(j<src.length&&src[j].date===src[i].date)j++;const day=src.slice(i,j);
+    while(day.length){let k=0;if(prev!==null){const f=day.findIndex(function(x){return Math.abs(_hiR2(prev+x.amount)-x.balance)<0.01;});if(f>=0)k=f;}const x=day.splice(k,1)[0];bk.push(x);prev=x.balance;}
+    i=j;}
+  const aug=bk.filter(function(x){return x.date<'2026-09-01';});const sep=bk.filter(function(x){return x.date>='2026-09-01';});
+  if(aug.length){const last=aug[aug.length-1];out.push({k:'银行 8 月底余额',want:E.bankAugEnd,got:last.balance,ok:Math.abs((last.balance||0)-(E.bankAugEnd||0))<0.01});
+    const first=aug[0];out.push({k:'银行 1 月 1 日期初（= 2025 年末）',want:E.bankOpen,got:_hiR2(first.balance-first.amount),ok:Math.abs(_hiR2(first.balance-first.amount)-(E.bankOpen||0))<0.01});}
+  if(aug.length&&sep.length){const s=sep[0];out.push({k:'9 月第一笔流水与 8 月底衔接',want:aug[aug.length-1].balance,got:_hiR2(s.balance-s.amount),ok:Math.abs(_hiR2(s.balance-s.amount)-aug[aug.length-1].balance)<0.01});}
+  let run=null,brk=0;for(const x of bk){if(run!==null&&Math.abs(_hiR2(run+x.amount)-x.balance)>0.01)brk++;run=x.balance;}
+  out.push({k:'流水余额逐笔连续（断点数）',want:0,got:brk,ok:brk===0});
+  try{alcInvalidate();}catch(e){}
+  const ar=ariItems.filter(function(x){return x.imp===B&&!x.deleted;});const arOpen=_hiR2(ar.reduce(function(s,x){return s+((x.storno||x.cancelledBy)?0:((Number(x.gross)||0)-ariPaid(x)));},0));
+  out.push({k:'本批应收导入后未清合计（≈ sevDesk 未清）',want:E.arOpenAfter,got:arOpen,ok:Math.abs(arOpen-(E.arOpenAfter||0))<1});
+  const ap=apItems.filter(function(x){return x.imp===B&&!x.deleted;});const apOpen=_hiR2(ap.reduce(function(s,x){return s+(Number(x.amount)||0)-apPaidSum(x);},0));
+  out.push({k:'本批应付导入后未付合计（≈ sevDesk 未付）',want:E.apOpenAfter,got:apOpen,ok:Math.abs(apOpen-(E.apOpenAfter||0))<1});
+  const cnt=function(a){return a.filter(function(x){return x.imp===B&&!x.deleted;}).length;};
+  out.push({k:'本批记录数（订单 / 应收 / 应付 / 流水）',want:'',got:cnt(ordItems)+' / '+cnt(ariItems)+' / '+cnt(apItems)+' / '+cnt(bankItems),ok:true});
+  return out;
+}
+window.hiVerify=hiVerify;
+
+function hiOpen(pkg){
+  if(!hiCan()){toast('只有 Emma 可以使用历史数据导入');return;}
+  if(pkg&&typeof pkg==='object'&&pkg.kind)_hiPkg=pkg;
+  const old=document.getElementById('hiOvl');if(old)old.remove();
+  const ov=document.createElement('div');ov.className='overlay open';ov.id='hiOvl';ov.style.display='flex';
+  ov.innerHTML='<div class="modal" style="max-width:880px;width:96vw;max-height:88vh;overflow:auto"><h3 style="margin-top:0">📥 历史数据导入</h3>'+
+    '<div style="font-size:12.5px;color:var(--ink-soft);line-height:1.7">选择财务准备的导入包（.json，只在本机读取）。先看预览，<b>预览不写入任何数据</b>；平台里已有的成单号、发票号、流水号会自动跳过。</div>'+
+    '<div style="margin:10px 0"><input type="file" id="hiFile" accept=".json,application/json"></div><div id="hiBody"></div>'+
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn-ghost" id="hiClose">关闭</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#hiClose').onclick=function(){ov.remove();};
+  ov.querySelector('#hiFile').onchange=async function(ev){const f=ev.target.files&&ev.target.files[0];if(!f)return;
+    let p=null;try{p=JSON.parse(await f.text());}catch(e){ov.querySelector('#hiBody').innerHTML='<div style="color:var(--bad)">文件读不了：'+esc(e.message||String(e))+'</div>';return;}
+    _hiPkg=p;hiRenderPlan(ov,p);};
+  if(_hiPkg)hiRenderPlan(ov,_hiPkg);
+}
+window.hiOpen=hiOpen;
+function hiRenderPlan(ov,p){
+  const box=ov.querySelector('#hiBody');const pl=hiPlan(p);
+  const row=function(lab,a){return '<tr><td>'+lab+'</td><td style="text-align:right;font-family:var(--font-num)">'+a.add.length+'</td><td style="text-align:right;font-family:var(--font-num);color:var(--ink-soft)">'+a.skip.length+'</td></tr>';};
+  const st=hiState(p.batch);
+  let h='<div style="font-size:12.5px;margin-bottom:6px">批次 <b>'+esc(p.batch||'')+'</b> · 生成于 '+esc(p.createdAt||'')+' · 依据：'+esc(p.basis||'')+'</div>';
+  if(p.rules&&p.rules.length)h+='<ul style="font-size:12px;margin:4px 0 8px 18px;padding:0">'+p.rules.map(function(r){return '<li>'+esc(r)+'</li>';}).join('')+'</ul>';
+  if(pl.err.length)h+='<div style="color:var(--bad);font-weight:600;margin:8px 0">'+pl.err.map(esc).join('<br>')+'</div>';
+  h+='<table class="mini" style="width:100%;font-size:12.5px"><tr><th>类别</th><th style="text-align:right">新增</th><th style="text-align:right">平台已有，跳过</th></tr>'+row('订单（已完结）',pl.ord)+row('应收发票（行）',pl.ari)+row('应付发票',pl.ap)+row('银行流水',pl.bank)+'</table>';
+  const pend=pl.bank.add.filter(function(b){return b.status!=='confirmed';}).length;
+  h+='<div style="font-size:12px;color:var(--ink-soft);margin-top:6px">银行流水中 '+(pl.bank.add.length-pend)+' 笔直接确认（应收/应付/规则），<b>'+pend+'</b> 笔进「待处理」（对应发票本次不导入，或附言没有可用发票号）。新增客户 '+pl.cli.length+'、供应商 '+pl.sup.length+(pl.cli.length+pl.sup.length?'：'+esc(pl.cli.concat(pl.sup).slice(0,12).join('、')):'')+'。</div>';
+  if(st&&st.at&&!st.undoneAt){h+='<div style="margin-top:12px;padding:10px 12px;background:var(--n-wash);border-radius:10px;font-size:12.5px">✓ 本批已于 '+esc(new Date(st.at).toLocaleString())+' 由 '+esc(st.by||'')+' 导入。<div id="hiVer" style="margin-top:8px"></div>'+
+    '<div style="margin-top:10px;display:flex;gap:8px;align-items:center"><input id="hiUndoWhy" placeholder="撤回原因（必填）" style="flex:1;border:1.5px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px"><button type="button" class="btn" style="width:auto;background:var(--bad)" id="hiUndo">撤回本批</button></div></div>';}
+  else if(!pl.err.length){h+='<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:12px"><input type="checkbox" id="hiBk"> 我已在「数据备份与恢复」下载了全平台备份（执行时还会自动生成云端快照）</label>'+
+    '<div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="button" class="btn" style="width:auto" id="hiGo" disabled>执行导入</button></div><div id="hiProg" style="font-size:12.5px;margin-top:8px"></div>';}
+  box.innerHTML=h;
+  const vb=box.querySelector('#hiVer');if(vb)vb.innerHTML=hiVerHtml(hiVerify(p));
+  const bk=box.querySelector('#hiBk'),go=box.querySelector('#hiGo');
+  if(bk&&go){bk.onchange=function(){go.disabled=!bk.checked;};
+    go.onclick=async function(){if(!confirm('确认导入批次 '+p.batch+'？\n\n新增：订单 '+pl.ord.add.length+'、应收 '+pl.ari.add.length+'、应付 '+pl.ap.add.length+'、银行流水 '+pl.bank.add.length+'。\n执行前自动生成快照；导入后可整批撤回。'))return;
+      go.disabled=true;bk.disabled=true;const pg=box.querySelector('#hiProg');
+      try{const C=await hiApply(p,{onStep:function(t){pg.textContent=t;}});
+        pg.innerHTML='<b style="color:var(--ok)">✓ 导入完成</b>：订单 '+C.ord+'、应收 '+C.ari+'、应付 '+C.ap+'、银行流水 '+C.bank+'（待处理 '+C.pending+'）、到账 '+(C.pay+C.arSev)+'、应付付款 '+(C.apPay+C.apSev)+'、按 sevDesk 收讫 '+C.settled+
+          (C.warn.length?'<div style="color:var(--warn);margin-top:6px">需要留意（'+C.warn.length+'）：<br>'+C.warn.slice(0,30).map(esc).join('<br>')+'</div>':'');
+        try{renderORD();}catch(e){}try{renderARI();}catch(e){}try{renderAP();}catch(e){}try{renderBANK();}catch(e){}try{bankAlertUpdate();}catch(e){}
+        setTimeout(function(){hiRenderPlan(ov,p);const pg2=ov.querySelector('#hiVer');if(pg2)pg2.insertAdjacentHTML('beforebegin','<div style="font-size:12.5px;margin-bottom:6px">'+pg.innerHTML+'</div>');},50);}
+      catch(e){pg.innerHTML='<b style="color:var(--bad)">导入失败：'+esc(e.message||String(e))+'</b><br>请到「数据备份与恢复」用「历史导入前」快照回滚，或把这段文字发给 Claude。';}};}
+  const ub=box.querySelector('#hiUndo');
+  if(ub)ub.onclick=async function(){const why=box.querySelector('#hiUndoWhy').value.trim();if(!why){toast('请填写撤回原因');return;}
+    if(!confirm('撤回批次 '+p.batch+' 的全部导入记录？\n\n本批新增的订单/应收/应付/到账会标记删除，本批的银行流水会删除。'))return;
+    ub.disabled=true;try{const C=await hiUndo(p.batch,why);toast('已撤回：订单 '+C.ord+'、应收 '+C.ari+'、应付 '+C.ap+'、流水 '+C.bank);hiRenderPlan(ov,p);}catch(e){ub.disabled=false;toast('撤回失败：'+(e.message||e));}};
+}
+function hiVerHtml(v){return '<table class="mini" style="width:100%;font-size:12px"><tr><th>核对项</th><th style="text-align:right">应为</th><th style="text-align:right">平台</th><th></th></tr>'+v.map(function(r){
+  const f=function(x){return typeof x==='number'?fmt(x):esc(String(x==null?'':x));};
+  return '<tr><td>'+esc(r.k)+'</td><td style="text-align:right;font-family:var(--font-num)">'+f(r.want)+'</td><td style="text-align:right;font-family:var(--font-num)">'+f(r.got)+'</td><td>'+(r.ok?'<span style="color:var(--ok)">✓</span>':'<span style="color:var(--bad)">✗</span>')+'</td></tr>';}).join('')+'</table>';}
+function hiCard(){
+  try{if(!hiCan())return;const host=document.getElementById('baseCards');if(!host||document.getElementById('hiCard'))return;
+    const done=Object.keys(meta.histImport||{}).filter(function(k){return hiActive(k);});
+    const c=document.createElement('div');c.className='base-card';c.id='hiCard';
+    c.innerHTML='<h3>📥 历史数据导入</h3><div style="font-size:12.5px;color:var(--ink-soft)">补录平台上线前的订单、应收、应付和银行流水（导入包由财务准备）。先预览、自动去重；执行前自动快照；可整批撤回。</div>'+
+      (done.length?'<div style="font-size:12px;color:var(--ok);margin-top:4px">✓ 已导入批次：'+esc(done.join('、'))+'</div>':'')+
+      '<button type="button" class="btn" style="width:auto;margin-top:8px" id="hiBtn">打开导入工具</button>';
+    const anchor=document.getElementById('mdCard')||document.getElementById('coCard')||document.getElementById('bankRuleCard')||document.getElementById('fsCard');
+    if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(c,anchor);else host.parentNode.appendChild(c);
+    c.querySelector('#hiBtn').onclick=function(){hiOpen();};}catch(e){}
+}
+function hiInit(){if(typeof renderBASE==='function'&&!renderBASE.__hi){const _b=renderBASE;renderBASE=function(){const r=_b.apply(this,arguments);hiCard();return r;};renderBASE.__hi=true;}}
+window.hiInit=hiInit;
+
 const HR_PATH=DB_PREFIX+'img-hr/state';
 const HR_KEY='img-hr-state';
 const HR_STAFF=['Minglu','Christina','Bowen','Man','Yaxuan'];
@@ -16598,7 +16899,7 @@ function bankTxLineHtml(kind,rec){
 }
 window.bankTxLineHtml=bankTxLineHtml;
 
-function bankNoAttCount(){let n=0;for(const tx of bankItems){if(tx.deleted||tx.status!=='confirmed')continue;for(const v of bankRefInvoices(tx))if(!v.files.length)n++;}return n;}
+function bankNoAttCount(){let n=0;for(const tx of bankItems){if(tx.deleted||tx.status!=='confirmed'||tx.imp)continue; for(const v of bankRefInvoices(tx))if(!v.files.length)n++;}return n;}
 window.bankNoAttCount=bankNoAttCount;
 
 async function bankUnconfirm(tx,reason){
@@ -19902,6 +20203,9 @@ Object.assign(I18N,{
 "40 尺柜限重（吨）":{en:"40' weight limit (t)",de:"Gewichtsgrenze 40' (t)"},
 "不设则留空":{en:"leave empty if none",de:"leer lassen, wenn keine"},
 "不印则留空":{en:"leave empty to omit",de:"leer lassen = nicht drucken"},
+"📥 历史数据导入":{en:"📥 Historical data import",de:"📥 Import historischer Daten"},
+"补录平台上线前的订单、应收、应付和银行流水（导入包由财务准备）。先预览、自动去重；执行前自动快照；可整批撤回。":{en:"Back-fill orders, receivables, payables and bank transactions from before go-live (import file prepared by Finance). Preview first, duplicates skipped automatically; snapshot before running; the whole batch can be undone.",de:"Nachtrag von Aufträgen, Forderungen, Verbindlichkeiten und Bankumsätzen vor dem Go-live (Importdatei von der Buchhaltung). Erst Vorschau, Dubletten werden übersprungen; Snapshot vor der Ausführung; der ganze Stapel ist rückgängig zu machen."},
+"打开导入工具":{en:"Open import tool",de:"Import-Werkzeug öffnen"},
 "等候时间三项要填全才印数字。限重指货物毛重（含包装和加固材料，不含集装箱自重），非集装箱业务请清空两栏。报价单固定 3 页，必须整份发给客户，不要只截第 1 页。":{en:"All three waiting-time fields are needed to print the figures. Weight limits refer to gross cargo weight (incl. packaging and load securing, excl. container tare); clear both for non-container business. The quotation always has 3 pages and must be sent in full – never only page 1.",de:"Die Wartezeit-Zahlen werden nur gedruckt, wenn alle drei Felder gefüllt sind. Gewichtsgrenzen: Bruttogewicht der Ladung (inkl. Verpackung und Ladungssicherung, ohne Container-Eigengewicht); bei Nicht-Container-Geschäft beide Felder leeren. Das Angebot hat immer 3 Seiten und ist vollständig zu versenden – nie nur Seite 1."}
 });
 
