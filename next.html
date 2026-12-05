@@ -13362,7 +13362,7 @@ function ariPeriodStats(m){
     const s=ariState(x);if(s==='toinv')continue;
     const g=Number(x.gross)||0,pd=ariPaid(x),rest=g-pd;
     P.sum+=g;P.n++;P.paid+=Math.min(pd,g);
-    if(s!=='paid'){P.open+=rest;P.openN++;if(s==='overdue'){P.over+=rest;P.overN++;}}
+    if(s!=='paid'&&s!=='storno'){P.open+=rest;P.openN++;if(s==='overdue'){P.over+=rest;P.overN++;}}
   }
   for(const k of ['sum','paid','open','over'])P[k]=Math.round(P[k]*100)/100;
   P.rate=P.sum?Math.round(P.paid/P.sum*100):null;return P;
@@ -13374,7 +13374,7 @@ function ariRenderStats(){
     if(x.deleted)continue;
     const s=ariState(x);
     const rest=(Number(x.gross)||0)-ariPaid(x);
-    if(x.currency==='EUR'&&s!=='paid'&&s!=='toinv'){open+=rest;openN++;}
+    if(x.currency==='EUR'&&s!=='paid'&&s!=='toinv'&&s!=='storno'){open+=rest;openN++;}
     if(s==='toinv')toinv++;
     if(s==='soon'){soon++;if(x.currency==='EUR')soonSum+=rest;}
     if(s==='overdue'){over++;if(x.currency==='EUR')overSum+=rest;}
