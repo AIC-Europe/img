@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v44.9</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.0</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1898,7 +1898,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=44.9;
+const APP_VERSION=45.0;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -10414,7 +10414,7 @@ function v2Subscribe(path,applyFn,getLocal){
   const since=v2SinceGet(path);const local=(typeof getLocal==='function')?(getLocal()||[]):[];
   const delta=_v2DeltaOn&&since>0&&local.length>0&&!(typeof localStorage!=='undefined'&&localStorage.getItem('img-v2delta')==='0');
   if(delta){for(const r of local){if(r&&r.id)cache[r.id]=r;}st.mode='delta';}
-  const q=delta?ref.orderByChild('_sv').startAt(Math.max(0,since-120000)):ref;
+  let q=delta?ref.orderByChild('_sv').startAt(Math.max(0,since-120000)):ref;
   function flush(){
     timer=null;
     const arr=v2ArrayOf(cache);
@@ -10433,9 +10433,38 @@ function v2Subscribe(path,applyFn,getLocal){
     if(own&&own[k]&&(Date.now()-own[k])<5000){delete own[k];}else if(!same)dirty=true;
     sched();
   }
-  q.on('child_added',onChild,function(err){cloudFail(err);});
-  q.on('child_changed',onChild,function(err){cloudFail(err);});
-  q.on('child_removed',function(snap){const k=snap.key;st.events++;if(k==='_meta')return;delete cache[k];dirty=true;sched();},function(err){cloudFail(err);});
+  function onRemoved(snap){const k=snap.key;st.events++;if(k==='_meta')return;delete cache[k];dirty=true;sched();}
+  function attach(qq){qq.on('child_added',onChild,function(err){cloudFail(err);});qq.on('child_changed',onChild,function(err){cloudFail(err);});qq.on('child_removed',onRemoved,function(err){cloudFail(err);});}
+  attach(q);
+
+  let auditBusy=false,auditAt=0;
+  async function audit(why){
+    if(auditBusy||!ready)return;auditBusy=true;auditAt=Date.now();st.audits=(st.audits||0)+1;
+    try{
+      let qs='shallow=true';
+      try{const u=window.firebase&&firebase.auth&&firebase.auth().currentUser;if(u&&u.getIdToken){const t=await u.getIdToken();if(t)qs+='&auth='+encodeURIComponent(t);}}catch(e){}
+      const v=await vaultRest(v2Path(path),null,qs,20000);
+      if(!v||typeof v!=='object')return;
+      const keys=Object.keys(v).filter(function(k){return k!=='_meta';});
+      const miss=keys.filter(function(k){return cache[k]===undefined;});
+      st.auditKeys=keys.length;st.auditMiss=miss.length;st.auditAt=Date.now();
+      if(!miss.length)return;
+      const oldSince=v2SinceGet(path);
+      try{localStorage.removeItem('img-v2sv-'+path);}catch(e){}
+      const s=await ref.once('value');const all=s.val()||{};
+      const dset=v2DirtyGet(path);
+      for(const k in cache){if(!(k in all)&&!dset.has(k))delete cache[k];}
+      for(const k in all){if(k==='_meta'){meta=all[k]||meta;continue;}cache[k]=all[k];serverSeen[k]=true;}
+      st.healed=(st.healed||0)+miss.length;st.mode=delta?'delta(healed)':'full(healed)';
+      dirty=true;flush();
+      if(delta){try{q.off();}catch(e){}q=ref.orderByChild('_sv').startAt(Math.max(0,v2SinceGet(path)-120000));attach(q);}
+      try{if(typeof errlogPush==='function')errlogPush('v2-audit',path.split('/').slice(-2).join('/')+'：本机缺 '+miss.length+' 条（'+why+'），已从云端整表补齐；原增量书签 '+oldSince,'v2Subscribe');}catch(e){}
+    }catch(e){st.auditErr=String(e&&e.message||e);}
+    finally{auditBusy=false;}
+  }
+  const auditTimer=setInterval(function(){audit('定时');},600000);
+  try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-auditAt>300000)audit('切回页面');});}catch(e){}
+  _v2Audits[path]=audit;
 
   ref.child('_meta').on('value',function(s){meta=s.val()||{};sched();
     try{if(!delta||!meta.ids||meta._client===CLOUD_CLIENT_ID)return;const ids=meta.ids.slice(0,200);const at=Number(meta._sv||meta._at||0);
@@ -10445,8 +10474,11 @@ function v2Subscribe(path,applyFn,getLocal){
   q.once('value').then(function(s){
     const v=s.val()||{};for(const k in v){if(k==='_meta')meta=v[k]||{};else{cache[k]=v[k];serverSeen[k]=true;}}
     ready=true;dirty=true;flush();
+    setTimeout(function(){audit('启动');},(window.__v2AuditDelay!=null?window.__v2AuditDelay:8000));
   }).catch(function(err){cloudFail(err);});
 }
+const _v2Audits={};
+window.v2AuditNow=function(){return Promise.all(Object.keys(_v2Audits).map(function(k){return _v2Audits[k]('手动');}));};
 window.v2SubStatsGet=function(){return _v2SubStats;};window.v2WriteStatsGet=function(){return _v2WriteStats;};window.v2Canon=v2Canon;
 let _cloudLastErr=null;
 function cloudReadFailMsg(){
