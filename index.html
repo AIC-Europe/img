@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.0</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.1</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1884,21 +1884,65 @@ function lsWriteFail(k,e){
   try{if(_lsFailN<=3)console.warn('本地缓存写不进（'+k+'）：'+(e&&e.name||e)+'；已清掉增量书签，下次整表读取');}catch(_){}
 }
 window.lsWriteFailCount=function(){return _lsFailN;};
+
+const IDB=(function(){
+  let dbp=null,dead=false;
+  function open(){
+    if(dbp)return dbp;
+    dbp=new Promise(function(res){
+      let done=false;const fin=function(d){if(done)return;done=true;if(!d)dead=true;res(d);};
+      try{
+        if(window.__noIDB||typeof indexedDB==='undefined'||!indexedDB){fin(null);return;}
+        const rq=indexedDB.open('img-platform',1);
+        rq.onupgradeneeded=function(){try{rq.result.createObjectStore('kv');}catch(e){}};
+        rq.onsuccess=function(){const d=rq.result;try{d.onversionchange=function(){try{d.close();}catch(e){}};}catch(e){}fin(d);};
+        rq.onerror=function(){fin(null);};rq.onblocked=function(){fin(null);};
+        setTimeout(function(){fin(null);},4000);
+      }catch(e){fin(null);}
+    });
+    return dbp;
+  }
+  function tx(mode,fn){return open().then(function(d){if(!d)throw new Error('idb-unavailable');return new Promise(function(res,rej){
+    let t,r;try{t=d.transaction('kv',mode);r=fn(t.objectStore('kv'));}catch(e){rej(e);return;}
+    t.oncomplete=function(){res(r&&r.result);};t.onerror=function(){rej(t.error||new Error('idb-error'));};t.onabort=function(){rej(t.error||new Error('idb-abort'));};});});}
+  const st={reads:0,writes:0,fails:0,migrated:0};
+  return {
+    ok:function(){return open().then(function(d){return !!d;});},
+    dead:function(){return dead;},
+    get:function(k){st.reads++;return tx('readonly',function(os){return os.get(k);});},
+    set:function(k,v){st.writes++;return tx('readwrite',function(os){os.put(v,k);});},
+    del:function(k){return tx('readwrite',function(os){os.delete(k);});},
+    stats:st
+  };
+})();
+window.idbStats=function(){return Object.assign({on:!IDB.dead()},IDB.stats);};
 const store={
   async get(k){k=storeKey(k);
     if(hasStore())return await window.storage.get(k,true);
+    if(!IDB.dead()){
+      try{
+        const v=await IDB.get(k);
+        if(v!=null)return {key:k,value:v};
+        if(hasLS){const lv=localStorage.getItem(k);if(lv!=null){try{await IDB.set(k,lv);localStorage.removeItem(k);IDB.stats.migrated++;}catch(e){}return {key:k,value:lv};}}
+        return k in memStore?{key:k,value:memStore[k]}:null;
+      }catch(e){IDB.stats.fails++;}
+    }
     if(hasLS){const v=localStorage.getItem(k);return v==null?null:{key:k,value:v};}
     return k in memStore?{key:k,value:memStore[k]}:null;
   },
   async set(k,v){k=storeKey(k);
     if(hasStore())return await window.storage.set(k,v,true);
+    if(!IDB.dead()){
+      try{await IDB.set(k,v);if(hasLS){try{if(localStorage.getItem(k)!=null)localStorage.removeItem(k);}catch(e){}}return{key:k,value:v};}
+      catch(e){IDB.stats.fails++;}
+    }
     if(hasLS){try{localStorage.setItem(k,v);return{key:k,value:v};}catch(e){lsWriteFail(k,e);return null;}}
     memStore[k]=v;return{key:k,value:v};
   }
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=45.0;
+const APP_VERSION=45.1;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -4314,7 +4358,8 @@ function outboxOpen(){
 function outboxRestore(){
   try{const p=JSON.parse(localStorage.getItem(OBX_LS)||'{}');for(const k in p){
     if(!_obx.jobs[k]&&/^file:/.test(k)){const fid=k.slice(5);let o=null;try{o=JSON.parse(localStorage.getItem(obxFileKey(fid))||'null');}catch(e){}
-      if(o&&typeof apStoreFileChunked==='function'){outboxRegister(k,'附件 '+(o.name||fid),(function(fid,o){return async function(){await apStoreFileChunked(fid,o);};})(fid,o));}}
+
+      if(typeof apStoreFileChunked==='function'){outboxRegister(k,'附件 '+((o&&o.name)||fid),(function(fid){return async function(){const oo=(typeof obxFileLocal==='function')?await obxFileLocal(fid):null;if(!oo)throw new Error('附件本机副本丢失（浏览器缓存被清），请重新上传');await apStoreFileChunked(fid,oo);};})(fid));}}
     if(_obx.jobs[k])_obx.pending[k]=p[k];}}catch(e){}
   outboxBadge();if(Object.keys(_obx.pending).length)outboxKick(3000);
 }
@@ -5031,11 +5076,14 @@ function apState(it){
 const AP_LABEL={new:'待录入',unpaid:'待付款',partial:'部分付款',paid:'已付清',overdue:'已逾期',soon:'即将到期'};
 const AP_CLASS={new:'new',unpaid:'pending',partial:'partial',paid:'paid',overdue:'overdue',soon:'soon'};
 
-async function apStoreFile(fid,obj){
-  if(USE_CLOUD&&rtdb&&typeof outboxOn==='function'&&outboxOn()){
+async function apStoreFile(fid,obj,opt){
+
+  let attBg=true;try{attBg=localStorage.getItem('img-att-bg')!=='0'&&localStorage.getItem('img-outbox')!=='0';}catch(e){}
+  if(USE_CLOUD&&rtdb&&typeof outboxOn==='function'&&(outboxOn()||(attBg&&opt&&opt.bg))){
     _apFileMem[fid]=obj;
     try{if(String(obj.data||'').length<=1572864)localStorage.setItem(obxFileKey(fid),JSON.stringify(obj));}catch(e){}
-    outboxRegister('file:'+fid,'附件 '+(obj.name||fid),async function(){let o=_apFileMem[fid];if(!o){try{o=JSON.parse(localStorage.getItem(obxFileKey(fid))||'null');}catch(e){}}if(!o)throw new Error('附件本机副本丢失（浏览器缓存被清），请重新上传');await apStoreFileChunked(fid,o);});
+    try{if(!IDB.dead())await IDB.set(obxFileKey(fid),JSON.stringify(obj));}catch(e){}
+    outboxRegister('file:'+fid,'附件 '+(obj.name||fid),async function(){const o=await obxFileLocal(fid);if(!o)throw new Error('附件本机副本丢失（浏览器缓存被清），请重新上传');await apStoreFileChunked(fid,o);});
     outboxEnqueue('file:'+fid,'file');
     return true;
   }
@@ -5257,7 +5305,7 @@ async function apHandleUpload(file,attachTo,extra){
         _att=attempt;if(attempt>1)toast('网络较慢，正在重试（'+attempt+'/3）…');
         try{
           await Promise.race([
-            apStoreFile(fid,payload),
+            apStoreFile(fid,payload,{bg:true}),
             new Promise(function(_,rej){setTimeout(function(){rej(new Error('上传超时（network timeout）'));},tmo);})
           ]);
           ok=true;break;
@@ -5942,6 +5990,14 @@ async function apStoreFileChunked(fid,obj){
   const meta={};for(const k in obj){if(k!=='data')meta[k]=obj[k];}meta.chunked=true;meta.partsN=n;meta.dataLen=data.length;
   await _withTimeout(ref.update(meta),window.__apFileTimeoutMs||30000,'附件元数据');
   try{localStorage.removeItem(obxFilePosKey(fid));localStorage.removeItem(obxFileKey(fid));}catch(e){}
+  try{if(!IDB.dead())await IDB.del(obxFileKey(fid));}catch(e){}
+}
+
+async function obxFileLocal(fid){
+  if(_apFileMem[fid])return _apFileMem[fid];
+  try{const o=JSON.parse(localStorage.getItem(obxFileKey(fid))||'null');if(o)return o;}catch(e){}
+  try{if(!IDB.dead()){const v=await IDB.get(obxFileKey(fid));if(v)return JSON.parse(v);}}catch(e){}
+  return null;
 }
 function apFileAssemble(v){
   if(!v||!v.chunked)return v;const parts=v.parts||{};const keys=Object.keys(parts).sort();let data='';for(const k of keys)data+=parts[k];
@@ -10448,23 +10504,39 @@ function v2Subscribe(path,applyFn,getLocal){
       const keys=Object.keys(v).filter(function(k){return k!=='_meta';});
       const miss=keys.filter(function(k){return cache[k]===undefined;});
       st.auditKeys=keys.length;st.auditMiss=miss.length;st.auditAt=Date.now();
-      if(!miss.length)return;
+
+      const kset={};for(const k of keys)kset[k]=1;const dset=v2DirtyGet(path);
+      const gone=Object.keys(cache).filter(function(k){return !kset[k]&&!dset.has(k)&&!(_v2OwnIds[path]&&_v2OwnIds[path][k]);});
+      for(const k of gone)delete cache[k];
+      st.auditGone=gone.length;
+      if(!miss.length){if(gone.length){dirty=true;flush();}return;}
       const oldSince=v2SinceGet(path);
-      try{localStorage.removeItem('img-v2sv-'+path);}catch(e){}
-      const s=await ref.once('value');const all=s.val()||{};
-      const dset=v2DirtyGet(path);
-      for(const k in cache){if(!(k in all)&&!dset.has(k))delete cache[k];}
-      for(const k in all){if(k==='_meta'){meta=all[k]||meta;continue;}cache[k]=all[k];serverSeen[k]=true;}
-      st.healed=(st.healed||0)+miss.length;st.mode=delta?'delta(healed)':'full(healed)';
+
+      let full=miss.length>200;const got={};
+      if(!full){
+        for(let i=0;i<miss.length;i+=8){
+          const part=miss.slice(i,i+8);
+          const snaps=await Promise.all(part.map(function(k){return Promise.race([ref.child(k).once('value'),new Promise(function(_,rej){setTimeout(function(){rej(new Error('read-timeout'));},20000);})]);}));
+          snaps.forEach(function(sn,j){const v=sn&&sn.val();if(v&&typeof v==='object')got[part[j]]=v;});
+        }
+        for(const k in got){cache[k]=got[k];serverSeen[k]=true;}
+      }else{
+        try{localStorage.removeItem('img-v2sv-'+path);}catch(e){}
+        const s=await ref.once('value');const all=s.val()||{};
+        for(const k in cache){if(!(k in all)&&!dset.has(k))delete cache[k];}
+        for(const k in all){if(k==='_meta'){meta=all[k]||meta;continue;}cache[k]=all[k];serverSeen[k]=true;}
+      }
+
+      const late=true;
+      st.healed=(st.healed||0)+miss.length;st.mode=(delta?'delta':'full')+(full?'(healed-full)':'(healed)');
+      if(late){try{localStorage.removeItem('img-v2sv-'+path);}catch(e){}}
       dirty=true;flush();
-      if(delta){try{q.off();}catch(e){}q=ref.orderByChild('_sv').startAt(Math.max(0,v2SinceGet(path)-120000));attach(q);}
-      try{if(typeof errlogPush==='function')errlogPush('v2-audit',path.split('/').slice(-2).join('/')+'：本机缺 '+miss.length+' 条（'+why+'），已从云端整表补齐；原增量书签 '+oldSince,'v2Subscribe');}catch(e){}
+      if(delta&&late){try{q.off();}catch(e){}q=ref.orderByChild('_sv').startAt(Math.max(0,v2SinceGet(path)-120000));attach(q);}
+      try{if(typeof errlogPush==='function')errlogPush('v2-audit',path.split('/').slice(-2).join('/')+'：本机缺 '+miss.length+' 条（'+why+'），已从云端'+(full?'整表':'逐条')+'补齐'+(late?'，增量监听已重挂':'')+'；原增量书签 '+oldSince,'v2Subscribe');}catch(e){}
     }catch(e){st.auditErr=String(e&&e.message||e);}
     finally{auditBusy=false;}
   }
-  const auditTimer=setInterval(function(){audit('定时');},600000);
-  try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-auditAt>300000)audit('切回页面');});}catch(e){}
-  _v2Audits[path]=audit;
+  setInterval(function(){audit('定时');},600000);try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-auditAt>300000)audit('切回页面');});}catch(e){}_v2Audits[path]=audit;
 
   ref.child('_meta').on('value',function(s){meta=s.val()||{};sched();
     try{if(!delta||!meta.ids||meta._client===CLOUD_CLIENT_ID)return;const ids=meta.ids.slice(0,200);const at=Number(meta._sv||meta._at||0);
