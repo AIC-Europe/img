@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.2</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.3</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1942,7 +1942,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=45.2;
+const APP_VERSION=45.3;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -4032,14 +4032,15 @@ function laneR2(v){return Math.round(v*100)/100;}
 function laneSvcOf(name){const x=(typeof svcResolve==='function')?svcResolve(name):null;return {name:x?x.name:String(name||'').trim(),cat:x?(x.cat||''):'',en:x?(x.en||''):''};}
 function laneIsHaulMain(name){const v=laneSvcOf(name);return LANE_HAUL_MAIN.indexOf(v.name)>=0||(typeof svcIsDelivery==='function'&&svcIsDelivery(v.name,v.en));}
 
-function laneIsSur(name){const v=laneSvcOf(name);return /燃油|通行费|路费/.test(v.name)||/fuel|toll|maut|BAF/i.test(v.en||'')||/fuel|toll|maut/i.test(String(name||''));}
+function laneIsSur(name){const v=laneSvcOf(name);const all=String(v.name||'')+' '+String(v.en||'')+' '+String(name||'');return /燃油|通行费|路费|附加/.test(all)||/fuel|toll|maut|BAF|surcharge|zuschlag/i.test(all);}
+function laneIsHaulSale(s){return !laneIsSur(s.name)&&(laneIsHaulMain(s.name)||laneSvcOf(s.name).cat==='派送');}
 function laneIsHaulCost(name){if(laneIsSur(name))return false;const v=laneSvcOf(name);return v.cat==='派送'||laneIsHaulMain(name);}
 function laneSaleSplit(o){
 
   const r={haul:0,sur:0,oth:0,haulQty:0,ok:false};const cur=o.saleCur||'EUR';
   for(const s of (o.svc||[])){if(!s||s.price==null||s.price==='')continue;if((s.cur||'EUR')!==cur)continue;
     const n=Number(svcLineNet(s))||0;r.ok=true;
-    if(laneIsSur(s.name))r.sur+=n;else if(laneIsHaulMain(s.name)||laneSvcOf(s.name).cat==='派送'){r.haul+=n;r.haulQty+=(s.qty==null||s.qty==='')?1:(Number(s.qty)||0);}else r.oth+=n;}
+    if(laneIsSur(s.name))r.sur+=n;else if(laneIsHaulSale(s)){r.haul+=n;r.haulQty+=(s.qty==null||s.qty==='')?1:(Number(s.qty)||0);}else r.oth+=n;}
   r.haul=laneR2(r.haul);r.sur=laneR2(r.sur);r.oth=laneR2(r.oth);return r;
 }
 function laneLineNet(l){return (l.net!==''&&l.net!==null&&l.net!==undefined&&isFinite(Number(l.net)))?Number(l.net):(Number(l.gross)||0);}
@@ -4115,13 +4116,16 @@ function laneRowsBuild(opt){
     const c=laneCostOf(o,ix);const sale=Number(o.salePrice)||0;const sp3=laneSaleSplit(o);const st=(c.st==='ok'&&!sale)?'nosale':c.st;const inGm=st==='ok';
     const oGm=inGm?Math.round((sale-c.cost)/sale*1000)/10:null;const odd=inGm?(oGm>=LANE_GM_HI?'hi':(oGm<0?'neg':'')):'';
     const totalQty=dl.reduce(function(a,s){return a+(Number(s.qty)||1);},0)||1;
+
+    const lnHaul=function(s){return (s.price!=null&&s.price!==''&&(s.cur||'EUR')===(o.saleCur||'EUR')&&laneIsHaulSale(s))?(Number(svcLineNet(s))||0):0;};
+    const dlHaul=dl.reduce(function(a,s){return a+lnHaul(s);},0);const xHaul=Math.max(0,sp3.haul-dlHaul);
     for(const s of dl){
       const qty=Number(s.qty)||1;const share=qty/totalQty;
       const fromL=s.locFrom?locById(s.locFrom):null;const toIds=(s.locTos&&s.locTos.length)?s.locTos:[null];
       const toTexts=(s.addrTos&&s.addrTos.length)?s.addrTos:[s.addrTo];
       const fz=lanePlace(fromL,s.addrFrom);
       toIds.forEach(function(id,i){const tL=id?locById(id):null;const tz=lanePlace(tL,toTexts[i]||toTexts[0]);const w=share/toIds.length;
-        rows.push({o:o,s:s,from:fz,to:tz,qty:qty/toIds.length,sale:sale*w,cost:(c.cost!==null)?c.cost*w:null,gm:inGm?(sale-c.cost)*w:null,haul:inGm?c.haul*w:null,sur:inGm?c.sur*w:null,hSale:sp3.haul*w,sSale:sp3.sur*w,oSale:(sp3.ok?Math.max(0,sale-sp3.haul-sp3.sur):sale)*w,hUnit:(sp3.haulQty>0&&sp3.haul>0)?laneR2(sp3.haul/sp3.haulQty):null,st:st,inGm:inGm,oGm:oGm,odd:odd,supplier:sp.name,supAll:sp.all,mon:mon,customer:o.customer||'',owner:o.owner||'',date:o.createdAt?ymdLocal(new Date(o.createdAt)):'',mode:s.mode||'',pallets:(s.pallets!=null?Number(s.pallets):null)*(toIds.length>1?w/share:1)||null,weightKg:(s.weightKg!=null?Number(s.weightKg):null)});});
+        rows.push({o:o,s:s,from:fz,to:tz,qty:qty/toIds.length,sale:sale*w,cost:(c.cost!==null)?c.cost*w:null,gm:inGm?(sale-c.cost)*w:null,haul:inGm?c.haul*w:null,sur:inGm?c.sur*w:null,hSale:(lnHaul(s)/toIds.length)+xHaul*w,sSale:sp3.sur*w,oSale:(sp3.ok?Math.max(0,sale-sp3.haul-sp3.sur):sale)*w,hUnit:lnHaul(s)>0?laneR2(lnHaul(s)/qty):null,st:st,inGm:inGm,oGm:oGm,odd:odd,supplier:sp.name,supAll:sp.all,mon:mon,customer:o.customer||'',owner:o.owner||'',date:o.createdAt?ymdLocal(new Date(o.createdAt)):'',mode:s.mode||'',pallets:(s.pallets!=null?Number(s.pallets):null)*(toIds.length>1?w/share:1)||null,weightKg:(s.weightKg!=null?Number(s.weightKg):null)});});
     }
   }
   return rows;
