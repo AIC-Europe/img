@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.4</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.5</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1942,7 +1942,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=45.4;
+const APP_VERSION=45.5;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -8207,6 +8207,10 @@ function healthCalc(){
   try{const K=kpCalc();add('keyPerson','关键人依赖（单人占比 ≥ '+K.threshold+'%）',K.risky.length,'warn',K.text,'tm');}catch(e){}
   add('apFile','应付发票无附件',apEnt.filter(function(x){return !x.imp&&!(x.files||[]).length;}).length,'warn','月度归档会缺凭证','apall');
   add('apOrd','应付成本明细缺单号/未拆分',apEnt.filter(function(x){return !x.imp&&(!(x.costLines||[]).length||x.costLines.some(function(l){return !l.ord;}));}).length,'bad','大表无法匹配成本','apall');
+  try{const L=apOrdLinkScan();
+    add('apOrdMis','成本明细单号与发票成单号不一致',L.mis.length,'bad',L.mis.length?L.mis.slice(0,6).map(function(x){return x.supplier+' '+x.invNo;}).join('、')+(L.mis.length>6?' 等':'')+'；改过成单号但明细没跟着改，成本会算到旧单上':'','apall');
+    add('apOrdBad','成本明细单号格式无效',L.bad.length,'bad',L.bad.length?L.bad.slice(0,6).map(function(x){return x.supplier+' '+x.invNo;}).join('、')+(L.bad.length>6?' 等':'')+'；大表按单号汇总时匹配不到':'','apall');
+    add('ordNoAr','有供应商成本但未开应收发票的成单',L.noAr.length,'warn',L.noAr.length?L.noAr.slice(0,8).join('、')+(L.noAr.length>8?' 等':''):'','ord');}catch(e){}
   let mism=0;const byNo={};for(const o of ordItems){if(!o.deleted&&o.orderNo)byNo[o.orderNo]=o;}
   for(const x of apEnt)for(const l of (x.costLines||[])){if(!l.ord||l.matchSvc)continue;const o=byNo[l.ord];if(o&&(o.svc||[]).length&&!o.svc.some(function(sl){return sl.name===l.svc;}))mism++;}
   add('svcMis','成本行服务项与订单收入侧不一致',mism,'warn','大表走同类/同单分摊；可在成本行「归为收入项」指定','apall');
@@ -8601,10 +8605,13 @@ function apDetail(it){
       e.stopPropagation();
       const nv=(window.prompt('请输入 IMG 成单号：',it.orderNo||'')||'').trim();
       if(!nv||nv===it.orderNo)return;
+
+      const plan=apOrdRelinkPlan(it,nv);
+      if(plan.keep.length&&!confirm('本发票有 '+plan.keep.length+' 条成本明细挂在其他成单号上，将保持不变：\n'+plan.keep.map(function(l){return '· '+l.svc+' → '+l.ord;}).join('\n')+'\n\n如需调整，请在「修改发票信息」里逐条修改。继续修改成单号？'))return;
       const old=it.orderNo||'—';
-      it.orderNo=nv;
+      const moved=apOrdRelinkApply(it,nv,plan);
       it.comments=it.comments||[];
-      it.comments.push({author:session.name,role:session.role,text:'成单号由「'+old+'」更新为「'+nv+'」。',time:Date.now()});
+      it.comments.push({author:session.name,role:session.role,text:'成单号由「'+old+'」更新为「'+nv+'」。'+(moved.length?'成本明细同步：'+moved.join('；')+'。':'')+(plan.keep.length?'保持不变（分摊到其他单号）：'+plan.keep.map(function(l){return l.svc+'→'+l.ord;}).join('；')+'。':''),time:Date.now()});
       try{await apSave();toast('成单号已更新');renderAP();}catch(e2){toast('保存失败：'+(e2.message||''));}
     };
     left.appendChild(obtn);
@@ -8882,6 +8889,48 @@ function apCostRenderGross(idx){
   const rows=$('apCostRows').querySelectorAll('.ap-cost-gross');
   if(rows[idx])rows[idx].textContent=fmt(apCostCalc(_apCostLines[idx]).gross);
 }
+
+function apOrdNoFmtOk(no){no=String(no||'').trim();if(!no)return false;const px=(typeof CO!=='undefined'&&CO.ordPrefix)?CO.ordPrefix:'IMG';return new RegExp('^'+px+'\\d{5,}(?:_\\d+)?$').test(no);}
+function apOrdBase(no){const px=(typeof CO!=='undefined'&&CO.ordPrefix)?CO.ordPrefix:'IMG';const m=String(no||'').match(new RegExp(px+'\\d{5,}'));return m?m[0]:'';}
+
+function apOrdNoTypo(no){no=String(no||'').trim();return !!no&&!apOrdNoOk(no)&&!!apOrdBase(no);}
+
+function apOrdNoNorm(no){no=String(no||'').trim();return apOrdNoOk(no)?no:apOrdBase(no);}
+function apOrdNoOk(no){return apOrdNoFmtOk(no)||apOrdNoKnown(no);}
+function apOrdNoKnown(no){no=String(no||'').trim();if(!no)return false;for(const o of ordItems){if(!o.deleted&&o.orderNo===no)return true;}return false;}
+function apOrdRelinkPlan(it,nv){
+  const old=String(it.orderNo||'').trim();const move=[],keep=[];
+  for(const l of (it.costLines||[])){const c=String(l.ord||'').trim();
+    if(c===(apOrdNoNorm(nv)||nv))continue;
+    if(!c||c===old||c===apOrdNoNorm(old)||!apOrdNoOk(c))move.push(l);else keep.push(l);}
+  return {move:move,keep:keep};
+}
+function apOrdRelinkApply(it,nv,plan){
+  plan=plan||apOrdRelinkPlan(it,nv);const out=[];
+  const tv=apOrdNoNorm(nv)||nv;
+  for(const l of plan.move){out.push(l.svc+'：'+(l.ord||'（空）')+' → '+tv);l.ord=tv;}
+  it.orderNo=nv;return out;
+}
+
+function apOrdLinkScan(){
+  const mis=[],bad=[],noAr=[];const cost={};
+  for(const x of apItems){if(x.deleted||!x.invNo||x.kind==='ops'||x.imp)continue;const cl=x.costLines||[];
+    const ib=apOrdBase(x.orderNo);let nb=0;const other={};let nOk=0;
+    for(const l of cl){const c=String(l.ord||'').trim();if(!c)continue;
+      if(apOrdNoOk(c)){nOk++;if(ib&&apOrdBase(c)!==ib)other[c]=1;cost[c]=(cost[c]||0)+(Number(l.net)||0);}
+      else if(apOrdNoTypo(c)||ib)nb++;}
+    if(nb)bad.push(x);
+    const oc=Object.keys(other);
+
+    if(nOk&&oc.length===1&&cl.filter(function(l){return apOrdNoOk(l.ord)&&apOrdBase(l.ord)!==ib;}).length===nOk)mis.push(x);}
+  const billed={};for(const a of ariItems){if(!a.deleted&&a.orderNo)billed[a.orderNo]=1;}
+  for(const no in cost){if(cost[no]>0&&!billed[no])noAr.push(no);}
+  return {mis:mis,bad:bad,noAr:noAr.sort()};
+}
+window.apOrdLinkScan=function(){const r=apOrdLinkScan();return {mis:r.mis.map(function(x){return x.supplier+' '+x.invNo;}),bad:r.bad.map(function(x){return x.supplier+' '+x.invNo;}),noAr:r.noAr};};
+window.apOrdNoFmtOk=function(n){return apOrdNoFmtOk(n);};window.apOrdRelinkPlan=function(it,nv){return apOrdRelinkPlan(it,nv);};window.apOrdRelinkApply=function(it,nv,p){return apOrdRelinkApply(it,nv,p);};
+window.apOrdNoOk=function(n){return apOrdNoOk(n);};
+window.apOrdNoNorm=function(n){return apOrdNoNorm(n);};
 
 function apCostMatchRender(idx,row){
   try{
@@ -9420,8 +9469,17 @@ async function apSaveEntry(dupReasonArg){
               gross:Math.round(((Number(l.net)||0)+(Number(l.vat)||0))*100)/100,
               pt:((typeof svcIsPassThrough==='function')&&svcIsPassThrough(l.svc))?1:0,
               matchSvc:(String(l.matchSvc||'').trim()||undefined),matchInv:(String(l.matchInv||'').trim()||undefined) }));
-  const clOld=JSON.stringify((it.costLines||[]).map(x=>x.svc+':'+x.net+':'+x.vat+':'+(x.matchSvc||'')+':'+(x.matchInv||'')));
-  if(clOld!==JSON.stringify(cl.map(x=>x.svc+':'+x.net+':'+x.vat+':'+(x.matchSvc||'')+':'+(x.matchInv||''))))
+
+  if(it.kind!=='ops'){
+    const dflt=apOrdNoNorm(it.orderNo);
+    if(dflt)for(const l of cl){if(!l.ord)l.ord=dflt;}
+    const typo=cl.filter(l=>apOrdNoTypo(l.ord));
+    if(typo.length){err.textContent='成本明细的单号写法不对：'+typo.map(l=>l.svc+' → '+l.ord+'（应为 '+apOrdBase(l.ord)+'）').join('；')+'。请只填成单号本身，不要带后缀或柜号。';err.style.display='block';return;}
+    const odd=[...new Set(cl.filter(l=>l.ord&&!apOrdNoOk(l.ord)).map(l=>l.ord))];
+    if(odd.length&&dflt&&!confirm('以下明细挂的不是成单号：'+odd.join('、')+'\n这部分成本不会算到任何订单上。\n\n确认继续保存？'))return;
+  }
+  const clOld=JSON.stringify((it.costLines||[]).map(x=>x.svc+':'+(x.ord||'')+':'+x.net+':'+x.vat+':'+(x.matchSvc||'')+':'+(x.matchInv||'')));
+  if(clOld!==JSON.stringify(cl.map(x=>x.svc+':'+(x.ord||'')+':'+x.net+':'+x.vat+':'+(x.matchSvc||'')+':'+(x.matchInv||''))))
     changes.push('成本明细：'+((it.costLines||[]).length)+' 项 → '+cl.length+' 项');
   if(it.kind==='ops'){const c=$('apEntryCat')?$('apEntryCat').value:'';if(!c){err.textContent='运营类发票请选择费用类别。';err.style.display='block';return;}it.cat=c;it.recur=!!($('apEntryRecur')&&$('apEntryRecur').checked);it.costLines=[];}
   else it.costLines=cl;
@@ -10682,6 +10740,7 @@ function ordApplyRemote(s){
   _ordApplying=true;
   try{ordItems=keepUnsavedLocal(ordItems,JSON.parse(s.json||'[]'),s._at,'订单');ordItems.forEach(ordMigrate);_ordLastJson=JSON.stringify(ordItems);store.set(ORD_KEY,_ordLastJson);}catch(e){}
   _ordApplying=false;
+  window._ordCloudSeen=true;
   if(session){renderORD();ordAlertUpdate();}
   let _notified=false;try{_notified=openDetailNotify(_snap,ordItems,'订单',s._by);}catch(e){}
   if(!_notified&&s._by&&s._by!==(session&&session.name))toast('☁ 订单台账已同步 '+s._by+' 的更新');
@@ -10702,10 +10761,11 @@ function ordCloudStartV1(){
           return {json:JSON.stringify(ordItems),_at:Date.now(),_by:(session&&session.name)||'',_client:CLOUD_CLIENT_ID};
         },function(){_ordSeeding=false;});}catch(e){_ordSeeding=false;}
       }
+      window._ordCloudSeen=true;
       return;
     }
     _ordSeeding=false;
-    if(s._client===CLOUD_CLIENT_ID)return;
+    if(s._client===CLOUD_CLIENT_ID){window._ordCloudSeen=true;return;}
     ordApplyRemote(s);
   },function(err){cloudFail(err);});
 }
@@ -11264,14 +11324,19 @@ function ordAriSettled(o){
   const live=rel.filter(x=>x.invNo&&ariState(x)!=='storno');
   return live.length>0&&live.every(x=>ariState(x)==='paid');
 }
+window.ordAutoClose=function(){return ordAutoClose();};
+const ORD_AUTOCLOSE_TXT='客户回款到账，订单自动完结';
 async function ordAutoClose(){
   try{
     let changed=false;
+
+    if(!window._ordCloudSeen)return;
     for(const o of ordItems){
       if(o.deleted||o.flag||(o.step||1)!==7)continue;
       if(ordAriSettled(o)){
+        if((o.log||[]).some(function(x){return x.txt===ORD_AUTOCLOSE_TXT;})){o.flag='closed';o.flagAt=Date.now();changed=true;continue;}
         o.flag='closed';o.flagAt=Date.now();
-        logAdd(o,'客户回款到账，订单自动完结');
+        logAdd(o,ORD_AUTOCLOSE_TXT);
         ordCmt(o,'✔ 客户款项已全额到账（到账登记自动匹配），本单业务完结。');
         changed=true;
       }
