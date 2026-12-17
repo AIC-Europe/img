@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.5</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.6</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1942,7 +1942,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=45.5;
+const APP_VERSION=45.6;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -10390,7 +10390,16 @@ const CLI_SEED=[];
 const SUP_SEED=[];
 const SVC_ALIAS={"海运费":{"en":"Ocean Freight","cat":"运输"},"空运费":{"en":"Air Freight","cat":"运输"},"铁路运费":{"en":"Rail Freight","cat":"运输"},"拖车费":{"en":"Trucking Fee","cat":"派送"},"报关费":{"en":"Customs Clearance Fee","cat":"关务"},"港杂费":{"en":"Port Charge / THC","cat":"港口"},"THC":{"en":"Terminal Handling Charge","cat":"港口"},"保险费":{"en":"Insurance Fee","cat":"其他"}};
 
+function ordDedupAutoClose(o){
+  const LT='客户回款到账，订单自动完结',CT='✔ 客户款项已全额到账（到账登记自动匹配），本单业务完结。';
+  const one=function(arr,isHit,tOf){if(!Array.isArray(arr)||arr.length<2)return arr;let first=null,n=0;
+    for(const x of arr){if(x&&isHit(x)){n++;if(first===null||tOf(x)<tOf(first))first=x;}}
+    if(n<2)return arr;return arr.filter(function(x){return !(x&&isHit(x))||x===first;});};
+  if(o.log)o.log=one(o.log,function(x){return x.txt===LT;},function(x){return x.t||0;});
+  if(o.comments)o.comments=one(o.comments,function(c){return c.text===CT;},function(c){return c.time||0;});
+}
 function ordMigrate(o){
+  try{ordDedupAutoClose(o);}catch(e){}
 
   try{
     if(o.type==='inq'&&(/^IMG/.test(String(o.orderNo||''))||(typeof CO!=='undefined'&&CO.key!=='de'&&new RegExp('^'+CO.ordPrefix+'\\d').test(String(o.orderNo||''))))){o.type='order';(o.log=o.log||[]).push({t:Date.now(),by:'系统',txt:'修复：IMG 成单号记录误标为询价（v35.9）'});}
