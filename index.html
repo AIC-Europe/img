@@ -1085,7 +1085,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.6</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v45.7</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1942,7 +1942,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=45.6;
+const APP_VERSION=45.7;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -13391,12 +13391,23 @@ function ariReceipts(inv){
 }
 let _alcMap=null,_alcAt=0,_alcBal=null,_alcDetail=null,_alcXref=null,_alcDiag=null;
 
-function alcInvalidate(){_alcMap=null;_alcAt=0;_alcBal=null;_alcDetail=null;_alcXref=null;_alcDiag=null;try{rcBigInvalidate();}catch(e){}}
+let _alcTask=false,_alcSig=null,_alcPay=null,_alcRuns=0;
+function alcFresh(){
+  if(!_alcMap||!_alcSig)return false;
+  if(_alcSig.a!==ariItems||_alcSig.p!==payments||_alcSig.an!==ariItems.length||_alcSig.pn!==payments.length)return false;
+  return _alcTask||Date.now()-_alcAt<50;
+}
+function alcStamp(){
+  _alcRuns++;_alcPay=null;_alcAt=Date.now();_alcSig={a:ariItems,p:payments,an:ariItems.length,pn:payments.length};
+  if(!_alcTask){_alcTask=true;setTimeout(function(){_alcTask=false;_alcAt=Date.now();},0);}
+}
+window.alcRunsGet=function(){return _alcRuns;};
+
+function alcInvalidate(){_alcMap=null;_alcAt=0;_alcSig=null;_alcPay=null;_alcBal=null;_alcDetail=null;_alcXref=null;_alcDiag=null;try{rcBigInvalidate();}catch(e){}}
 window.alcInvalidate=alcInvalidate;
 function ariAllocMap(){
 
-  const now=Date.now();
-  if(_alcMap&&now-_alcAt<50)return _alcMap;
+  if(alcFresh())return _alcMap;
   const map={},bal={},det={},xref=new Set(),diagAll={};
   const custNorm=function(x){return String(x||'').replace(/（/g,'(').replace(/）/g,')').replace(/\s+/g,' ').replace(/\s*\(\s*/g,'(').replace(/\s*\)\s*/g,')').trim().toLowerCase();};
   const bk=(c,cur)=>c+'@'+(cur||'EUR');
@@ -13495,10 +13506,10 @@ function ariAllocMap(){
   }
 
   for(const x of ariItems){if(x.deleted||!x.wo||!x.invNo||!live(x))continue;const need=Math.round(((Number(x.gross)||0)-(map[x.id]||0))*100)/100;const t=Math.min(Number(x.wo.amt)||0,need);if(t>0.005){map[x.id]=(map[x.id]||0)+t;(det[x.id]=det[x.id]||[]).push({date:x.wo.date||'',amount:t,payId:'',wo:true});}}
-  _alcMap=map;_alcBal=bal;_alcDetail=det;_alcDiag=diagAll;_alcXref=xref;_alcAt=now;
+  _alcMap=map;_alcBal=bal;_alcDetail=det;_alcDiag=diagAll;_alcXref=xref;alcStamp();
   return map;
 }
-function payAllocSum(p){ariAllocMap();let t=0;for(const k in (_alcDetail||{}))for(const e of _alcDetail[k])if(e.payId===p.id)t+=e.amount;return Math.round(t*100)/100;}
+function payAllocSum(p){ariAllocMap();if(!_alcPay){_alcPay=new Map();for(const k in (_alcDetail||{}))for(const e of _alcDetail[k])_alcPay.set(e.payId,(_alcPay.get(e.payId)||0)+e.amount);}return Math.round((_alcPay.get(p.id)||0)*100)/100;}
 function cliPrepaid(name){const c=(meta.clients||[]).find(x=>x.name===name);const v=c&&c.prepaid;return v===true||v==='true'||v==='是'||v==='y'||v==='Y'||v==='ja'||v==='yes';}
 function ariBalanceOf(cust,cur){ariAllocMap();return Math.round(((_alcBal||{})[cust+'@'+(cur||'EUR')]||0)*100)/100;}
 function ariBalanceAll(){ariAllocMap();const o={};for(const k in (_alcBal||{})){const v=Math.round(_alcBal[k]*100)/100;if(Math.abs(v)>0.005)o[k]=v;}return o;}
@@ -17784,7 +17795,13 @@ function ntfRender(){
   };});
 }
 function ntfOpen(){ntfRender();$('ntfOverlay').classList.add('open');}
+
+let _homeT=null;
 function homeRefreshIfVisible(){
+  if(_homeT)return;
+  _homeT=setTimeout(function(){_homeT=null;homeRefreshNow();},250);
+}
+function homeRefreshNow(){
   try{
     const v=document.getElementById('homeView');
     if(v&&v.style.display!=='none'&&session)homeRender();
