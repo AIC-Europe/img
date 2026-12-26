@@ -1086,7 +1086,7 @@ td{font-size:12.5px}
       </div>
     </div>
   </main>
-  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v46.0</b></footer>
+  <footer>IMG Europe 内部工具 · 金额统计仅汇总 EUR 记录，其他币种单独列示 · <b>v46.1</b></footer>
 </div>
 
 <!-- 登记 / 编辑弹窗 -->
@@ -1947,7 +1947,7 @@ const store={
 };
 
 const CLOUD_PATH=DB_PREFIX+'img-ar/state';
-const APP_VERSION=46.0;
+const APP_VERSION=46.1;
 
 function versionWatch(){
   if(!USE_CLOUD||!rtdb)return;
@@ -3353,7 +3353,10 @@ var _inboxLocal={orders:new Set(),ap:new Set(),ari:new Set(),pay:new Set()};
 var _inboxPending={orders:[],ap:[],ari:[],pay:[]};
 var _cloudAt={orders:0,ap:0,ari:0,pay:0};
 var _netSlow=null,_netRtt=null,_inboxMerging={};
-function _withTimeout(p,ms,label){return Promise.race([p,new Promise(function(_,rej){setTimeout(function(){try{if(typeof errlogPush==='function')errlogPush('timeout',(label||'')+' 超时 '+Math.round(ms/1000)+'s','');}catch(e){}rej(new Error((label||'云端操作')+'超时（'+Math.round(ms/1000)+' s）'));},ms);})]);}
+
+function _withTimeout(p,ms,label){let t=null;const to=new Promise(function(_,rej){t=setTimeout(function(){try{if(typeof errlogPush==='function')errlogPush('timeout',(label||'')+' 超时 '+Math.round(ms/1000)+'s','');}catch(e){}rej(new Error((label||'云端操作')+'超时（'+Math.round(ms/1000)+' s）'));},ms);});
+  const off=function(){if(t){clearTimeout(t);t=null;}};Promise.resolve(p).then(off,off);return Promise.race([p,to]);}
+window._withTimeout=_withTimeout;
 function cloudAtNote(k,at){const a=Number(at)||0;if(a>(_cloudAt[k]||0))_cloudAt[k]=a;}
 function inboxDelta(k,snap){
 
@@ -10916,7 +10919,8 @@ async function v2ReadMerge(path,mergeFn){
   }catch(e){_cloudLastErr={path:path,perm:cloudErrIsPerm(e),msg:String(e&&e.message||e)};console.error('v2 read:',e&&e.message);return false;}
 }
 
-function v2Canon(v,top){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(function(x){return v2Canon(x,false);}).join(',')+']';const ks=Object.keys(v).filter(function(k){return v[k]!==undefined&&!(top!==false&&k==='_sv');}).sort(); return '{'+ks.map(function(k){return JSON.stringify(k)+':'+v2Canon(v[k]);}).join(',')+'}';}
+function v2Empty(v){return v===null||v===undefined||(typeof v==='object'&&(Array.isArray(v)?!v.length:!Object.keys(v).some(function(k){return !v2Empty(v[k]);})));}
+function v2Canon(v,top){if(v===null||v===undefined||typeof v!=='object')return JSON.stringify(v===undefined?null:v);if(Array.isArray(v))return '['+v.map(function(x){return v2Canon(x,false);}).join(',')+']';const ks=Object.keys(v).filter(function(k){return !v2Empty(v[k])&&!(top!==false&&k==='_sv');}).sort(); return '{'+ks.map(function(k){return JSON.stringify(k)+':'+v2Canon(v[k]);}).join(',')+'}';}
 var _v2WriteStats={n:0,chunks:0,bytes:0};
 
 var _v2Dirty={};
@@ -17471,8 +17475,10 @@ function bankWin(cur,x){
   return (x.up||0)>(cur.up||0);
 }
 window.bankWin=bankWin;
+
+function bankFill(x){if(x&&x.match&&typeof x.match==='object'&&!Array.isArray(x.match.refs))x.match.refs=[];if(x&&x.prevMatch&&typeof x.prevMatch==='object'&&!Array.isArray(x.prevMatch.refs))x.prevMatch.refs=[];return x;}
 function bankMerge(arr){
-  try{const map={};for(const x of bankItems)if(x&&x.id)map[x.id]=x;
+  try{for(const x of (arr||[]))bankFill(x);const map={};for(const x of bankItems)if(x&&x.id)map[x.id]=bankFill(x);
 
     for(const x of (arr||[]))if(x&&x.id){const cur=map[x.id];if(!cur)map[x.id]=x;else if(bankWin(cur,x)){for(const k of Object.keys(cur))delete cur[k];Object.assign(cur,x);}}
     bankItems=Object.values(map).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
@@ -17532,7 +17538,7 @@ function bankApplyRemote(s){
   try{const prev={};for(const x of bankItems)if(x&&x.id)prev[x.id]=x;
     bankItems=keepUnsavedLocal(bankItems,JSON.parse(s.json||'[]'),s._at,'银行');
     bankItems=bankItems.map(function(x){const p=prev[x.id];return (p&&p!==x&&!bankWin(p,x))?p:x;});
-    bankItems.sort(bankSortDesc);
+    bankItems.forEach(bankFill);bankItems.sort(bankSortDesc);
     store.set(BANK_KEY,JSON.stringify(bankItems));}catch(e){}
   if(session){try{if(document.body.dataset.mod==='bank')renderBANK();}catch(e){}bankAlertUpdate();}
 }
